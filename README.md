@@ -3,14 +3,46 @@
 Hraj na skutečné šachovnici proti počítači. Telefon slouží jako kamera, aplikace rozpozná tvoje tahy
 a tahy počítače ti řekne nahlas a ukáže šipkou. Jde hrát i čistě na obrazovce myší.
 
-## Instalace jako aplikace (jednou)
+**Online:** https://tulxy.github.io/sachy-kamera/
 
-1. Dvojklik na `spustit.command` → otevře se http://localhost:8765
-2. V Chrome / Edge klikni v adresním řádku na ikonu **Nainstalovat** (monitor se šipkou),
-   v Safari **Soubor → Přidat do Docku**.
-3. Hotovo – aplikace má vlastní okno a ikonu v Docku / Launchpadu.
-   Po prvním spuštění funguje **i offline a bez spuštěného serveru** (všechno včetně Stockfishe
-   a figurek se uloží do mezipaměti). Stockfish si stáhne až při prvním výběru.
+## Instalace jako aplikace
+
+Otevři odkaz výše a aplikaci si nainstaluj – pak má vlastní okno, ikonu a funguje i offline.
+
+| Zařízení | Jak nainstalovat |
+|---|---|
+| Mac / Windows – Chrome nebo Edge | ikona **Nainstalovat** vpravo v adresním řádku (monitor se šipkou) |
+| Mac – Safari | **Soubor → Přidat do Docku** |
+| iPhone / iPad – Safari | **Sdílet → Přidat na plochu** |
+| Android – Chrome | menu **⋮ → Přidat na plochu / Nainstalovat aplikaci** |
+
+Po prvním spuštění se vše (i Stockfish a figurky) uloží do mezipaměti, takže aplikace jde spustit
+i bez internetu. Stockfish se stáhne, až ho poprvé vybereš – udělej to jednou online.
+
+Bez internetu / lokálně: dvojklik na `spustit.command` → http://localhost:8765
+
+## První nastavení kamery
+
+1. **Připoj telefon jako kameru k počítači**
+   - iPhone + Mac: stačí mít oba přihlášené ke stejnému Apple ID, zapnuté Wi-Fi a Bluetooth
+     a telefon položený v klidu na šířku – v aplikaci se objeví kamera „iPhone“ (Continuity Camera).
+   - Android nebo Windows: nainstaluj **DroidCam** nebo **Camo** do telefonu i počítače.
+2. Upevni telefon **co nejvíc kolmo nad šachovnici** (stativ, držák na lampičku) a dobře osvětli desku.
+3. V aplikaci otevři záložku **Kamera** → **Zapnout kameru** → povol přístup → vyber kameru telefonu.
+4. Postav figurky do výchozí pozice → **Kalibrovat šachovnici** → klikni na vnější rohy desky
+   v pořadí **a1 → h1 → h8 → a8** (a1 = levý roh u bílého). Mřížka musí sedět na polích.
+5. Záložka **Hra** → zvol soupeře, barvu, čas a režim **Skutečná šachovnice** → **Hrát**.
+6. Po svém tahu zmáčkni **mezerník**. Tah počítače uslyšíš a uvidíš šipkou – proveď ho rukou
+   a zmáčkni mezerník znovu.
+
+Když se kamera pohne, zkalibruj znovu. Když aplikace tahy nevidí nebo plete, uprav **Citlivost**.
+Pokud se pozice rozjede, srovnej figurky podle obrazovky a dej **Přenačíst pozici**.
+
+## Aktualizace
+
+Změny se na web dostanou přes `git push` (GitHub Pages se znovu sestaví za ~1 minutu).
+Nainstalovaná aplikace si novou verzi stáhne na pozadí a ukáže ji při dalším spuštění.
+Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť smaže.
 
 ## Funkce
 
