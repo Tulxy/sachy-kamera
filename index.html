@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#262421">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.supabase.co; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Šachy s kamerou</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -32,6 +32,7 @@
             <div class="result-title" id="resultTitle"></div>
             <div class="result-sub" id="resultSub"></div>
             <div class="muted small" id="resultSaved"></div>
+            <button class="btn green" id="resultRematch" hidden>Odveta</button>
             <button class="btn green" id="resultReview">Rozbor partie</button>
             <button class="btn" id="resultNew">Nová hra</button>
             <button class="btn subtle" id="resultClose">Zobrazit desku</button>
@@ -65,6 +66,7 @@
           <button data-engine="builtin">Vestavěný</button>
           <button data-engine="stockfish">Stockfish</button>
           <button data-engine="human">Dva hráči</button>
+          <button data-engine="online">Online</button>
         </div>
         <div class="level" id="levelBox">
           <div class="level-head"><span id="levelName">Lehký</span><span class="muted" id="levelElo"></span></div>
@@ -89,6 +91,35 @@
         <p class="muted small" id="modeHint"></p>
 
         <button class="btn green big" id="play">Hrát</button>
+
+        <div id="onlineBox" hidden>
+          <h3>Máš kód od kamaráda?</h3>
+          <div class="row join">
+            <input id="joinCode" placeholder="Např. 4F2A9C" maxlength="6" autocomplete="off" spellcheck="false">
+            <button class="btn green" id="joinBtn">Připojit se</button>
+          </div>
+          <div id="onlineMsg" class="small"></div>
+        </div>
+
+        <div id="invite" hidden>
+          <h3>Pozvánka je připravená</h3>
+          <div class="invite-code" id="inviteCode"></div>
+          <p class="muted small">Pošli kamarádovi odkaz nebo kód. Hra začne, jakmile se připojí (musí mít účet).</p>
+          <div class="row join">
+            <input id="inviteLink" readonly>
+            <button class="btn" id="copyLink">Kopírovat</button>
+          </div>
+          <button class="btn" id="shareLink" hidden>Sdílet…</button>
+          <div class="waiting"><span class="spinner"></span>Čekám na soupeře…</div>
+          <button class="btn subtle" id="cancelInvite">Zrušit pozvánku</button>
+        </div>
+
+        <details class="help pgn-import">
+          <summary>Rozebrat partii z PGN</summary>
+          <textarea id="pgnIn" rows="5" placeholder="Vlož zápis partie ve formátu PGN (např. z chess.com nebo lichess)"></textarea>
+          <button class="btn" id="pgnLoad">Rozebrat partii</button>
+          <div id="pgnMsg" class="small"></div>
+        </details>
       </div>
 
       <!-- probíhající hra -->
@@ -98,6 +129,7 @@
           <div id="hint" class="muted"></div>
           <button class="btn green big" id="confirm" hidden>Zahrál jsem <kbd>mezerník</kbd></button>
           <div id="candidates"></div>
+          <div id="onlineBar" hidden></div>
           <label class="toggle" id="hintRow" hidden><input type="checkbox" id="optHint"><span></span>Ukazovat nejlepší tah</label>
         </div>
         <div id="miniCam" class="minicam"></div>
@@ -106,6 +138,7 @@
           <button class="ibtn" id="undo" title="Vrátit tah">⟲<span>Zpět</span></button>
           <button class="ibtn" id="flip" title="Otočit desku">⇅<span>Otočit</span></button>
           <button class="ibtn" id="resign" title="Vzdát">⚑<span>Vzdát</span></button>
+          <button class="ibtn" id="drawBtn" title="Nabídnout remízu" hidden>½<span>Remíza</span></button>
           <button class="ibtn" id="reviewBtn" title="Rozbor partie">◔<span>Rozbor</span></button>
           <button class="ibtn" id="newBtn" title="Nová hra">＋<span>Nová</span></button>
         </div>
@@ -130,6 +163,7 @@
           <button class="ibtn" id="rvPrev" title="Předchozí tah (←)">◀<span>Zpět</span></button>
           <button class="ibtn" id="rvNext" title="Další tah (→)">▶<span>Dál</span></button>
           <button class="ibtn" id="rvLast" title="Konec">⏭<span>Konec</span></button>
+          <button class="ibtn" id="rvPgn" title="Stáhnout a zkopírovat zápis partie (PGN)">⇩<span>PGN</span></button>
           <button class="ibtn" id="rvClose" title="Zavřít rozbor">✕<span>Zavřít</span></button>
         </div>
       </div>

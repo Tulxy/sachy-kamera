@@ -230,3 +230,20 @@ select { background: var(--panel2); color: #fff; border: 1px solid var(--line); 
 .hg .info div:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hg .del { background: none; border: 0; color: var(--muted); padding: 4px 6px; border-radius: 4px; }
 .hg .del:hover { color: #f08a7e; background: #3a2a28; }
+
+/* ---------- online ---------- */
+.row.join input, .pgn-import textarea { flex: 2; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; color: var(--text); font: inherit; min-width: 0; }
+.row.join input:focus, .pgn-import textarea:focus { outline: 2px solid var(--green); border-color: transparent; }
+#joinCode { text-transform: uppercase; letter-spacing: .15em; font-weight: 700; }
+#onlineMsg, #pgnMsg { margin-top: 8px; }
+#onlineMsg.err, #pgnMsg.err { color: #f08a7e; } #onlineMsg.ok, #pgnMsg.ok { color: var(--green); }
+.invite-code { font-size: 40px; font-weight: 800; letter-spacing: .2em; text-align: center; background: var(--panel2); border-radius: 8px; padding: 10px; user-select: all; }
+#invite .btn { margin-top: 8px; }
+.waiting { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--muted); }
+.spinner { width: 16px; height: 16px; border: 2px solid #555; border-top-color: var(--green); border-radius: 50%; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.pgn-import { margin-top: 18px; }
+.pgn-import textarea { width: 100%; resize: vertical; margin: 8px 0; font: 12px/1.4 ui-monospace, monospace; }
+#onlineBar { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+#onlineBar .btn { padding: 6px 10px; }
+#onlineBar .who { color: var(--muted); width: 100%; }

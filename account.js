@@ -91,3 +91,6 @@ export async function deleteGame(id) {
   const { error } = await sb.from('games').delete().eq('id', id);
   if (error) throw error;
 }
+
+// klient pro další moduly (online hra)
+export const client = () => sb;

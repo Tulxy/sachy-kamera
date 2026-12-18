@@ -53,6 +53,11 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
   každý tah označený jako **brilantní !!** (oběť, která vychází), **skvělý !** (jediný dobrý tah),
   **záludný ⚡** (nastražená past – soupeř má jen jednu dobrou odpověď), nejlepší / výborný / dobrý /
   nepřesnost / chyba / hrubá chyba, s ukázkou lepšího tahu; tahy se procházejí šipkami ← →
+- **Online hra s kamarádem:** Soupeř → **Online** → *Vytvořit pozvánku* a pošli odkaz nebo 6místný kód.
+  Funguje i na skutečné šachovnici (tahy soupeře aplikace ohlásí a ukáže šipkou). Hodiny počítá server,
+  nabídka remízy, vzdání, zrušení partie na začátku, odveta s prohozenými barvami. Oba hráči potřebují účet.
+- **PGN:** v rozboru tlačítko *PGN* partii stáhne a zkopíruje; v nastavení hry *Rozebrat partii z PGN*
+  udělá rozbor libovolné partie (třeba z chess.com nebo lichess)
 - **Účty** (záložka Účet): přihlášení e-mailem a heslem, historie partií s rozborem a statistiky
   (úspěšnost, výhry/remízy/prohry podle soupeře, průměrná přesnost, série výher)
 - Šachové hodiny: bez času, 1, 3, 3+2, 5, 10, 15+10, 30 minut; prohra na čas

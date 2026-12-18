@@ -12,6 +12,10 @@ export const ENGINES = {
       { name: 'Těžký', elo: '~1300' },
     ],
   },
+  online: {
+    title: 'Online',
+    levels: [{ name: 'Online', elo: '' }],
+  },
   human: {
     title: 'Dva hráči',
     levels: [{ name: 'Dva hráči', elo: '' }],
