@@ -71,8 +71,8 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
    a do *Redirect URLs* přidej totéž a `http://localhost:8765/` (odkazy v potvrzovacích e-mailech).
 4. **Authentication → Sign In / Providers → Email:** nech zapnuté *Confirm email*.
    V **Authentication → Policies / Passwords** nastav minimální délku hesla aspoň 8.
-5. **Project Settings → API:** zkopíruj *Project URL* a klíč **anon public** do [`config.js`](config.js)
-   a nahraj změnu (`git push`). Klíč **service_role** do aplikace nikdy nedávej.
+5. **Project Settings → API:** zkopíruj *Project URL* a klíč **Publishable key** (API Keys) do [`config.js`](config.js)
+   a nahraj změnu (`git push`). Klíč **secret** (service_role) do aplikace nikdy nedávej.
 
 ### Zabezpečení
 
