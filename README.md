@@ -56,6 +56,10 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 - **Online hra s kamarádem:** Soupeř → **Online** → *Vytvořit pozvánku* a pošli odkaz nebo 6místný kód.
   Funguje i na skutečné šachovnici (tahy soupeře aplikace ohlásí a ukáže šipkou). Hodiny počítá server,
   nabídka remízy, vzdání, zrušení partie na začátku, odveta s prohozenými barvami. Oba hráči potřebují účet.
+- **Rating, přátelé a žebříček** (záložka Hráči): každý hráč začíná na ratingu 1200, hodnocené online partie
+  ho mění podle Elo (výhra +, prohra −; počítá to server, nejde podvrhnout). Přátele přidáš podle přezdívky
+  a můžeš je přímo vyzvat – výzva se jim ukáže v aplikaci. Žebříček všech hráčů i jen přátel.
+  Historie partií ve stylu chess.com (hráči s ratingem, výsledek, přesnost, oblíbené ♥, filtry).
 - **PGN:** v rozboru tlačítko *PGN* partii stáhne a zkopíruje; v nastavení hry *Rozebrat partii z PGN*
   udělá rozbor libovolné partie (třeba z chess.com nebo lichess)
 - **Účty** (záložka Účet): přihlášení e-mailem a heslem, historie partií s rozborem a statistiky

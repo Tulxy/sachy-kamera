@@ -1,0 +1,66 @@
+// social.js – profil hráče s ratingem, přátelé, žebříček a výzvy.
+// Rating mění jen databáze (trigger po konci hodnocené online partie), aplikace ho jen čte.
+import { client } from './account.js';
+
+const rpc = async (fn, args) => {
+  const { data, error } = await client().rpc(fn, args);
+  if (error) throw error;
+  return data;
+};
+const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
+const FIELDS = 'id, username, rating, peak_rating, games, wins, draws, losses';
+
+// přezdívka pro profil: bez diakritiky a mezer (povolené A–Z, 0–9, _ . -)
+export const toUsername = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/\s+/g, '_').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 20);
+
+export const ensureProfile = name => rpc('ensure_profile', { p_name: toUsername(name) });
+export const setUsername = name => rpc('set_username', { p_username: name });
+export const friendRequest = username => rpc('friend_request', { p_username: username.trim() });
+export const friendRespond = (id, accept) => rpc('friend_respond', { p_requester: id, p_accept: accept });
+export const friendRemove = id => rpc('friend_remove', { p_other: id });
+
+export const leaderboard = () => q(client().from('profiles').select(FIELDS)
+  .gt('games', 0).order('rating', { ascending: false }).order('games', { ascending: false }).limit(100));
+
+export const profilesById = ids => (ids.length ? q(client().from('profiles').select(FIELDS).in('id', ids)) : Promise.resolve([]));
+
+// přátelé: { friends: [profil], incoming: [profil], outgoing: [profil] }
+export async function friends(myId) {
+  const rows = await q(client().from('friendships').select('requester, addressee, status'));
+  const other = r => (r.requester === myId ? r.addressee : r.requester);
+  const profs = new Map((await profilesById([...new Set(rows.map(other))])).map(p => [p.id, p]));
+  const pick = f => rows.filter(f).map(r => profs.get(other(r))).filter(Boolean);
+  return {
+    friends: pick(r => r.status === 'accepted').sort((a, b) => b.rating - a.rating),
+    incoming: pick(r => r.status === 'pending' && r.addressee === myId),
+    outgoing: pick(r => r.status === 'pending' && r.requester === myId),
+  };
+}
+
+// výzvy, které čekají na mě
+export const challenges = myId => q(client().from('online_games')
+  .select('id, code, creator, white, black, white_name, black_name, white_rating, black_rating, time_control, rated, created_at')
+  .eq('invited', myId).eq('status', 'waiting').order('created_at', { ascending: false }));
+
+// nové výzvy živě (Realtime) a pro jistotu dotazem každých 20 s
+export function watchChallenges(myId, onChange) {
+  const sb = client();
+  const ch = sb.channel('vyzvy-' + myId)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'online_games', filter: `invited=eq.${myId}` }, () => onChange())
+    .subscribe();
+  const poll = setInterval(onChange, 20000);
+  return () => { clearInterval(poll); sb.removeChannel(ch); };
+}
+
+export function errorText(e) {
+  const m = String(e?.message || e);
+  if (/user_not_found/.test(m)) return 'Hráč s touto přezdívkou neexistuje.';
+  if (/self/.test(m)) return 'Sám sebe si do přátel přidat nemůžeš.';
+  if (/username_taken/.test(m)) return 'Tahle přezdívka už je obsazená.';
+  if (/bad_username/.test(m)) return 'Přezdívka musí mít 3–20 znaků: písmena bez diakritiky, čísla, _ . -';
+  if (/too_many/.test(m)) return 'Máš moc neodpovězených žádostí.';
+  if (/not_friend/.test(m)) return 'Vyzvat můžeš jen přítele.';
+  if (/failed to fetch|network/i.test(m)) return 'Nepodařilo se spojit se serverem.';
+  return 'Něco se nepovedlo: ' + m;
+}

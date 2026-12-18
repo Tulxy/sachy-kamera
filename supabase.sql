@@ -255,3 +255,293 @@ do $$ begin
     alter publication supabase_realtime add table public.online_games;
   end if;
 end $$;
+
+-- =====================================================================
+-- Profily, rating (Elo), přátelé a výzvy. Spustitelné opakovaně.
+-- Rating mění jen databáze sama (trigger při konci online partie).
+-- =====================================================================
+
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users (id) on delete cascade,
+  username    text not null check (username ~ '^[A-Za-z0-9_.-]{3,20}$'),
+  rating      integer not null default 1200,
+  peak_rating integer not null default 1200,
+  games       integer not null default 0,
+  wins        integer not null default 0,
+  draws       integer not null default 0,
+  losses      integer not null default 0,
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists profiles_username_ci on public.profiles (lower(username));
+create index if not exists profiles_rating on public.profiles (rating desc);
+alter table public.profiles enable row level security;
+drop policy if exists "profiles: číst všichni přihlášení" on public.profiles;
+create policy "profiles: číst všichni přihlášení" on public.profiles for select to authenticated using (true);
+revoke all on public.profiles from anon, authenticated;
+grant select on public.profiles to authenticated;
+
+create table if not exists public.friendships (
+  requester  uuid not null references auth.users (id) on delete cascade,
+  addressee  uuid not null references auth.users (id) on delete cascade,
+  status     text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at timestamptz not null default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee)
+);
+create index if not exists friendships_addressee on public.friendships (addressee);
+alter table public.friendships enable row level security;
+drop policy if exists "friendships: svoje" on public.friendships;
+create policy "friendships: svoje" on public.friendships for select to authenticated
+  using ((select auth.uid()) in (requester, addressee));
+revoke all on public.friendships from anon, authenticated;
+grant select on public.friendships to authenticated;
+
+-- online partie: výzva konkrétnímu hráči, hodnocená/přátelská, rating hráčů
+alter table public.online_games add column if not exists invited uuid references auth.users (id) on delete cascade;
+alter table public.online_games add column if not exists rated boolean not null default true;
+alter table public.online_games add column if not exists white_rating integer;
+alter table public.online_games add column if not exists black_rating integer;
+alter table public.online_games add column if not exists white_delta integer;
+alter table public.online_games add column if not exists black_delta integer;
+create index if not exists online_games_invited on public.online_games (invited) where status = 'waiting';
+drop policy if exists "online: hráči a čekající hry" on public.online_games;
+drop policy if exists "online: hráči a pozvaní" on public.online_games;
+-- hru vidí jen její hráči, zakladatel a pozvaný (kód se ověřuje ve funkci online_join)
+create policy "online: hráči a pozvaní" on public.online_games for select to authenticated
+  using ((select auth.uid()) in (white, black, creator, invited));
+
+-- historie: jména, rating, změna ratingu, oblíbené
+alter table public.games add column if not exists white_name text check (char_length(white_name) <= 40);
+alter table public.games add column if not exists black_name text check (char_length(black_name) <= 40);
+alter table public.games add column if not exists white_rating integer;
+alter table public.games add column if not exists black_rating integer;
+alter table public.games add column if not exists rating_delta integer;
+alter table public.games add column if not exists favorite boolean not null default false;
+
+-- profil: vytvoří se při prvním přihlášení, přezdívka musí být unikátní
+create or replace function public.ensure_profile(p_name text)
+returns public.profiles language plpgsql security definer set search_path = public as $$
+declare p public.profiles; base text; cand text; i int := 0;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select * into p from profiles where id = auth.uid();
+  if found then return p; end if;
+  base := left(regexp_replace(coalesce(p_name, ''), '[^A-Za-z0-9_.-]', '', 'g'), 16);
+  if char_length(base) < 3 then base := 'hrac' || substr(md5(auth.uid()::text), 1, 4); end if;
+  cand := base;
+  while exists (select 1 from profiles where lower(username) = lower(cand)) loop
+    i := i + 1;
+    cand := left(base, 16) || (10 + floor(random() * 990))::int;
+    if i > 20 then cand := 'hrac' || substr(md5(random()::text), 1, 8); end if;
+  end loop;
+  insert into profiles (id, username) values (auth.uid(), cand) returning * into p;
+  return p;
+end $$;
+
+create or replace function public.set_username(p_username text)
+returns public.profiles language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_username !~ '^[A-Za-z0-9_.-]{3,20}$' then raise exception 'bad_username'; end if;
+  if exists (select 1 from profiles where lower(username) = lower(p_username) and id <> auth.uid()) then raise exception 'username_taken'; end if;
+  update profiles set username = p_username where id = auth.uid() returning * into p;
+  if not found then raise exception 'no_profile'; end if;
+  return p;
+end $$;
+
+create or replace function public.friend_request(p_username text)
+returns text language plpgsql security definer set search_path = public as $$
+declare other uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select id into other from profiles where lower(username) = lower(trim(p_username));
+  if other is null then raise exception 'user_not_found'; end if;
+  if other = auth.uid() then raise exception 'self'; end if;
+  if exists (select 1 from friendships where requester = other and addressee = auth.uid()) then
+    update friendships set status = 'accepted' where requester = other and addressee = auth.uid();
+    return 'accepted';
+  end if;
+  if exists (select 1 from friendships where requester = auth.uid() and addressee = other) then return 'exists'; end if;
+  if (select count(*) from friendships where requester = auth.uid() and status = 'pending') >= 50 then raise exception 'too_many'; end if;
+  insert into friendships (requester, addressee) values (auth.uid(), other);
+  return 'sent';
+end $$;
+
+create or replace function public.friend_respond(p_requester uuid, p_accept boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_accept then
+    update friendships set status = 'accepted' where requester = p_requester and addressee = auth.uid() and status = 'pending';
+  else
+    delete from friendships where requester = p_requester and addressee = auth.uid() and status = 'pending';
+  end if;
+end $$;
+
+create or replace function public.friend_remove(p_other uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from friendships where (requester = auth.uid() and addressee = p_other) or (requester = p_other and addressee = auth.uid());
+end $$;
+
+-- Elo: K = 40 prvních 30 partií, pak 20. Počítá se jen hodnocená partie s aspoň 2 tahy.
+create or replace function public.online_rate() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare pw public.profiles; pb public.profiles; sw float; ew float; dw int; db int;
+begin
+  if new.status = 'finished' and old.status is distinct from 'finished' and new.rated
+     and cardinality(new.moves) >= 2 and new.white is not null and new.black is not null and new.white <> new.black
+     and new.result is not null then
+    select * into pw from profiles where id = new.white for update;
+    select * into pb from profiles where id = new.black for update;
+    if pw.id is null or pb.id is null then return new; end if;
+    sw := case new.result when '1-0' then 1 when '0-1' then 0 else 0.5 end;
+    ew := 1 / (1 + power(10, (pb.rating - pw.rating) / 400.0));
+    dw := round((case when pw.games < 30 then 40 else 20 end) * (sw - ew));
+    db := round((case when pb.games < 30 then 40 else 20 end) * ((1 - sw) - (1 - ew)));
+    update profiles set rating = greatest(100, rating + dw), peak_rating = greatest(peak_rating, rating + dw), games = games + 1,
+      wins = wins + (sw = 1)::int, draws = draws + (sw = 0.5)::int, losses = losses + (sw = 0)::int where id = pw.id;
+    update profiles set rating = greatest(100, rating + db), peak_rating = greatest(peak_rating, rating + db), games = games + 1,
+      wins = wins + (sw = 0)::int, draws = draws + (sw = 0.5)::int, losses = losses + (sw = 1)::int where id = pb.id;
+    new.white_rating := pw.rating; new.black_rating := pb.rating;
+    new.white_delta := dw; new.black_delta := db;
+  end if;
+  return new;
+end $$;
+drop trigger if exists online_rate on public.online_games;
+create trigger online_rate before update on public.online_games for each row execute function public.online_rate();
+revoke all on function public.online_rate() from public, anon, authenticated;
+
+-- založení hry: navíc hodnocená/přátelská a výzva příteli
+drop function if exists public.online_create(text, text, text);
+create or replace function public.online_create(p_color text, p_time text, p_name text, p_rated boolean default true, p_invite uuid default null)
+returns public.online_games language plpgsql security definer set search_path = public as $$
+declare c text := p_color; g public.online_games; m int; s int; me public.profiles;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  me := ensure_profile(p_name);
+  if c = 'random' then c := case when random() < 0.5 then 'w' else 'b' end; end if;
+  if c not in ('w', 'b') then raise exception 'bad_color'; end if;
+  if p_time !~ '^(none|[0-9]{1,3}\+[0-9]{1,3})$' then raise exception 'bad_time'; end if;
+  if p_invite is not null and not exists (select 1 from friendships where status = 'accepted'
+       and ((requester = auth.uid() and addressee = p_invite) or (requester = p_invite and addressee = auth.uid()))) then
+    raise exception 'not_friend';
+  end if;
+  if (select count(*) from online_games where creator = auth.uid() and status = 'waiting') >= 5 then
+    update online_games set status = 'aborted', updated_at = now() where creator = auth.uid() and status = 'waiting';
+  end if;
+  if p_time <> 'none' then m := split_part(p_time, '+', 1)::int; s := split_part(p_time, '+', 2)::int; end if;
+  insert into online_games (creator, creator_color, time_control, base_ms, inc_ms, clock_w, clock_b, rated, invited,
+                            white, black, white_name, black_name, white_rating, black_rating)
+  values (auth.uid(), c, p_time, m * 60000, coalesce(s, 0) * 1000, m * 60000, m * 60000, coalesce(p_rated, true), p_invite,
+          case when c = 'w' then auth.uid() end, case when c = 'b' then auth.uid() end,
+          case when c = 'w' then me.username end, case when c = 'b' then me.username end,
+          case when c = 'w' then me.rating end, case when c = 'b' then me.rating end)
+  returning * into g;
+  return g;
+end $$;
+
+create or replace function public.online_join(p_code text, p_name text)
+returns public.online_games language plpgsql security definer set search_path = public as $$
+declare g public.online_games; me public.profiles;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  me := ensure_profile(p_name);
+  select * into g from online_games where code = upper(trim(p_code)) for update;
+  if not found then raise exception 'not_found'; end if;
+  if auth.uid() in (g.white, g.black) then return g; end if;
+  if g.status <> 'waiting' then raise exception 'not_waiting'; end if;
+  if g.invited is not null and g.invited <> auth.uid() then raise exception 'not_invited'; end if;
+  update online_games set
+    white = coalesce(white, auth.uid()), black = coalesce(black, auth.uid()),
+    white_name = case when white is null then me.username else white_name end,
+    black_name = case when black is null then me.username else black_name end,
+    white_rating = case when white is null then me.rating else white_rating end,
+    black_rating = case when black is null then me.rating else black_rating end,
+    status = 'active', updated_at = now()
+  where id = g.id returning * into g;
+  return g;
+end $$;
+
+-- akce: navíc 'decline' (pozvaný odmítne výzvu); odveta přebírá hodnocení a aktuální rating
+create or replace function public.online_action(p_id uuid, p_action text)
+returns public.online_games language plpgsql security definer set search_path = public as $$
+declare g public.online_games; me text; op text; turn text; left_ms int; n public.online_games;
+begin
+  select * into g from online_games where id = p_id for update;
+  if not found then raise exception 'not_found'; end if;
+  if p_action = 'cancel' then
+    if g.creator <> auth.uid() or g.status <> 'waiting' then raise exception 'not_allowed'; end if;
+    update online_games set status = 'aborted', updated_at = now() where id = p_id returning * into g;
+    return g;
+  end if;
+  if p_action = 'decline' then
+    if g.invited is distinct from auth.uid() or g.status <> 'waiting' then raise exception 'not_allowed'; end if;
+    update online_games set status = 'aborted', reason = 'Výzva odmítnuta', updated_at = now() where id = p_id returning * into g;
+    return g;
+  end if;
+  me := online_my_color(g);
+  if me is null then raise exception 'not_player'; end if;
+  op := case when me = 'w' then 'b' else 'w' end;
+  turn := case when cardinality(g.moves) % 2 = 0 then 'w' else 'b' end;
+
+  if p_action = 'rematch' then
+    if g.status <> 'finished' or g.rematch_id is not null then return g; end if;
+    if g.rematch_offer = op then
+      insert into online_games (creator, creator_color, time_control, base_ms, inc_ms, clock_w, clock_b, rated,
+                                white, black, white_name, black_name, white_rating, black_rating, status)
+      values (auth.uid(), op, g.time_control, g.base_ms, g.inc_ms, g.base_ms, g.base_ms, g.rated,
+              g.black, g.white, g.black_name, g.white_name,
+              (select rating from profiles where id = g.black), (select rating from profiles where id = g.white), 'active')
+      returning * into n;
+      update online_games set rematch_id = n.id, rematch_offer = null, updated_at = now() where id = p_id returning * into g;
+    else
+      update online_games set rematch_offer = me, updated_at = now() where id = p_id returning * into g;
+    end if;
+    return g;
+  end if;
+
+  if g.status <> 'active' then return g; end if;
+  if p_action = 'resign' then
+    update online_games set status = 'finished', result = case when me = 'w' then '0-1' else '1-0' end,
+      reason = case when me = 'w' then 'Bílý se vzdal' else 'Černý se vzdal' end, updated_at = now()
+    where id = p_id returning * into g;
+  elsif p_action = 'abort' then
+    if cardinality(g.moves) >= 2 then raise exception 'too_late'; end if;
+    update online_games set status = 'aborted', reason = 'Partie zrušena', updated_at = now() where id = p_id returning * into g;
+  elsif p_action = 'offer_draw' then
+    update online_games set draw_offer = me, updated_at = now() where id = p_id returning * into g;
+  elsif p_action = 'accept_draw' then
+    if g.draw_offer is distinct from op then raise exception 'no_offer'; end if;
+    update online_games set status = 'finished', result = '1/2-1/2', reason = 'Remíza dohodou', draw_offer = null, updated_at = now()
+    where id = p_id returning * into g;
+  elsif p_action = 'decline_draw' then
+    update online_games set draw_offer = null, updated_at = now() where id = p_id returning * into g;
+  elsif p_action = 'claim_timeout' then
+    if g.base_ms is null or cardinality(g.moves) < 2 then return g; end if;
+    left_ms := (case when turn = 'w' then g.clock_w else g.clock_b end)
+               - (extract(epoch from (now() - g.last_move_at)) * 1000)::int;
+    if left_ms <= 0 then
+      update online_games set status = 'finished', result = case when turn = 'w' then '0-1' else '1-0' end,
+        reason = case when turn = 'w' then 'Bílému došel čas' else 'Černému došel čas' end, updated_at = now(),
+        clock_w = case when turn = 'w' then 0 else clock_w end, clock_b = case when turn = 'b' then 0 else clock_b end
+      where id = p_id returning * into g;
+    end if;
+  else
+    raise exception 'bad_action';
+  end if;
+  return g;
+end $$;
+
+revoke all on function public.ensure_profile(text) from public, anon;
+revoke all on function public.set_username(text) from public, anon;
+revoke all on function public.friend_request(text) from public, anon;
+revoke all on function public.friend_respond(uuid, boolean) from public, anon;
+revoke all on function public.friend_remove(uuid) from public, anon;
+revoke all on function public.online_create(text, text, text, boolean, uuid) from public, anon;
+grant execute on function public.ensure_profile(text) to authenticated;
+grant execute on function public.set_username(text) to authenticated;
+grant execute on function public.friend_request(text) to authenticated;
+grant execute on function public.friend_respond(uuid, boolean) to authenticated;
+grant execute on function public.friend_remove(uuid) to authenticated;
+grant execute on function public.online_create(text, text, text, boolean, uuid) to authenticated;

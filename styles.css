@@ -222,14 +222,6 @@ select { background: var(--panel2); color: #fff; border: 1px solid var(--line); 
 .opp-table td { padding: 5px 4px; border-top: 1px solid var(--line); }
 .opp-table td:not(:first-child) { text-align: right; white-space: nowrap; }
 .history { display: flex; flex-direction: column; gap: 4px; }
-.hg { display: flex; align-items: center; gap: 10px; background: var(--panel2); border-radius: 6px; padding: 8px 10px; cursor: pointer; font-size: 13px; }
-.hg:hover { background: #2b2926; }
-.hg .res { width: 22px; height: 22px; border-radius: 4px; display: grid; place-items: center; font-weight: 800; flex: none; }
-.hg .res.win { background: var(--green); } .hg .res.loss { background: #ca3431; } .hg .res.draw, .hg .res.none { background: #6b6966; }
-.hg .info { flex: 1; min-width: 0; }
-.hg .info div:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hg .del { background: none; border: 0; color: var(--muted); padding: 4px 6px; border-radius: 4px; }
-.hg .del:hover { color: #f08a7e; background: #3a2a28; }
 
 /* ---------- online ---------- */
 .row.join input, .pgn-import textarea { flex: 2; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; color: var(--text); font: inherit; min-width: 0; }
@@ -247,3 +239,60 @@ select { background: var(--panel2); color: #fff; border: 1px solid var(--line); 
 #onlineBar { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
 #onlineBar .btn { padding: 6px 10px; }
 #onlineBar .who { color: var(--muted); width: 100%; }
+
+/* ---- historie partií (tabulka jako na chess.com) */
+.hrow { display: grid; grid-template-columns: 44px 1fr 34px 48px 54px 24px; align-items: center; gap: 6px; font-size: 13px; }
+.hhead { color: var(--muted); font-size: 11px; font-weight: 600; padding: 4px 8px; }
+.hhead span:nth-child(n+3) { text-align: center; }
+.hg { background: var(--panel2); border-radius: 6px; padding: 8px; cursor: pointer; }
+.hg:hover { background: #2b2926; }
+.hg .ic { display: flex; flex-direction: column; align-items: center; color: var(--muted); line-height: 1.1; }
+.hg .ic .tc { font-size: 18px; color: var(--green); }
+.hg .ic small { font-size: 10px; white-space: nowrap; }
+.hg .pls { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hg .pl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hg .pl b.mine { color: #fff; } .hg .pl b { color: #dcdad6; }
+.sqc { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.sqc.w { background: #fff; } .sqc.b { background: #5c5a57; border: 1px solid #8a8885; }
+.hg .sc { display: grid; grid-template-columns: auto auto; grid-template-rows: 1fr 1fr; align-items: center; justify-content: center; column-gap: 4px; font-weight: 700; }
+.hg .sc div { grid-column: 1; }
+.hg .sc .rb { grid-column: 2; grid-row: 1 / 3; width: 15px; height: 15px; border-radius: 3px; font-style: normal; font-size: 12px; line-height: 15px; text-align: center; color: #fff; }
+.rb.win { background: var(--green); } .rb.loss { background: #ca3431; } .rb.draw { background: #6b6966; }
+.hg .ac { text-align: center; color: #dcdad6; display: flex; flex-direction: column; gap: 3px; }
+.rvbtn { background: #3c3a37; border-radius: 4px; padding: 4px 2px; font-size: 11px; font-weight: 700; color: #dcdad6; }
+.hg .dt { text-align: center; display: flex; flex-direction: column; color: var(--muted); }
+.hg .dt b { color: #dcdad6; } .hg .dt small { font-size: 10px; }
+.hg .act { display: flex; flex-direction: column; align-items: center; }
+.hg .act button { background: none; border: 0; color: var(--muted); padding: 2px 4px; border-radius: 4px; font-size: 14px; }
+.hg .fav.on { color: #e5534b; }
+.hg .del:hover { color: #f08a7e; background: #3a2a28; }
+em.up { color: var(--green); font-style: normal; font-weight: 700; } em.down { color: #f08a7e; font-style: normal; font-weight: 700; }
+.small-seg { margin-bottom: 8px; } .small-seg button { padding: 6px; font-size: 12px; }
+
+/* ---- hráči: profil, přátelé, žebříček, výzvy */
+.tabs button { position: relative; }
+.badge { position: absolute; top: 4px; right: calc(50% - 22px); background: #e5534b; color: #fff; font-style: normal; font-size: 10px; font-weight: 800; min-width: 16px; height: 16px; border-radius: 8px; line-height: 16px; padding: 0 4px; }
+.profile-card { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.rating-big { display: flex; flex-direction: column; align-items: center; background: var(--panel2); border-radius: 8px; padding: 6px 12px; }
+.rating-big b { font-size: 24px; color: var(--green); } .rating-big span { font-size: 11px; color: var(--muted); }
+button.link { background: none; border: 0; color: var(--muted); padding: 0 4px; font-size: 13px; }
+#plSeg { margin: 14px 0 10px; }
+#addFriend { margin-bottom: 6px; }
+.plist { display: flex; flex-direction: column; gap: 4px; }
+.prow { display: flex; align-items: center; gap: 10px; background: var(--panel2); border-radius: 6px; padding: 7px 10px; font-size: 13px; }
+.prow.me { outline: 2px solid var(--green); }
+.prow .btn { padding: 6px 10px; font-size: 12px; }
+.pav { width: 30px; height: 30px; border-radius: 4px; background: #4b4847; display: grid; place-items: center; font-weight: 800; flex: none; }
+.pn { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pn b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pn small { color: var(--muted); }
+.rank { width: 22px; text-align: center; font-weight: 800; color: var(--muted); }
+.rank.top1 { color: #f5c542; } .rank.top2 { color: #c9d1d9; } .rank.top3 { color: #d39a63; }
+.prt { font-weight: 800; font-size: 15px; }
+.chal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #2f3a26; border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 4px; }
+.chal span { flex: 1; min-width: 160px; }
+.chal .btn, .challenge-bar .btn { padding: 6px 10px; font-size: 12px; }
+.challenge-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #2f3a26; padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--line); }
+.challenge-bar span { flex: 1; min-width: 160px; }
+.rated-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; flex-wrap: wrap; }
+.rated-row input { accent-color: var(--green); width: 16px; height: 16px; }
+.result-rating { margin: -8px 0 12px; font-size: 15px; }

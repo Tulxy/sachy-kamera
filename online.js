@@ -8,7 +8,8 @@ const rpc = async (fn, args) => {
   return data;
 };
 
-export const create = (color, time, name) => rpc('online_create', { p_color: color, p_time: time, p_name: name });
+export const create = (color, time, name, rated = true, invite = null) =>
+  rpc('online_create', { p_color: color, p_time: time, p_name: name, p_rated: rated, p_invite: invite });
 export const join = (code, name) => rpc('online_join', { p_code: code, p_name: name });
 export const move = (id, ply, uci, result = null, reason = null) =>
   rpc('online_move', { p_id: id, p_ply: ply, p_uci: uci, p_result: result, p_reason: reason });
@@ -34,6 +35,8 @@ export function errorText(e) {
   const m = String(e?.message || e);
   if (/not_found/.test(m)) return 'Hra s tímto kódem neexistuje.';
   if (/not_waiting/.test(m)) return 'Tahle hra už začala nebo skončila.';
+  if (/not_invited/.test(m)) return 'Tahle výzva je pro jiného hráče.';
+  if (/not_friend/.test(m)) return 'Vyzvat můžeš jen přítele.';
   if (/not_authenticated|JWT/.test(m)) return 'Nejdřív se přihlas v záložce Účet.';
   if (/not_your_turn/.test(m)) return 'Teď nejsi na tahu.';
   if (/out_of_sync/.test(m)) return 'Partie se rozešla se serverem – načítám ji znovu.';

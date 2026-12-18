@@ -3,6 +3,7 @@ import * as vision from './vision.js';
 import { ENGINES, getEngine } from './engines.js';
 import * as account from './account.js';
 import * as online from './online.js';
+import * as social from './social.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -36,7 +37,7 @@ const PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const DEFAULTS = {
   theme: 'green', pieces: 'cburnett', coords: true, dots: true, sound: true, voice: true,
   engine: 'builtin', levels: { builtin: 1, stockfish: 3, human: 0, online: 0 }, color: 'w', time: '10+0',
-  mode: 'physical', threshold: 20, auto: false, hint: false,
+  mode: 'physical', threshold: 20, auto: false, hint: false, rated: true,
 };
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('sachy.settings') || '{}'));
 // uložené nastavení ze starší verze nemusí znát úrovně nových soupeřů
@@ -260,8 +261,9 @@ function renderBars() {
   const lvl = ENGINES[G.engine].levels[G.level] || ENGINES[G.engine].levels[0];
   for (const [pos, color] of [['Bottom', G.orient], ['Top', opp(G.orient)]]) {
     const me = human || color === G.player;
+    const rt = net && OL.game ? OL.game[color === 'w' ? 'white_rating' : 'black_rating'] : null;
     $('name' + pos).innerHTML = human ? (color === 'w' ? 'Bílý' : 'Černý')
-      : me ? 'Ty' : net ? `${esc(G.oppName || 'Soupeř')} <small>online</small>`
+      : me ? `Ty${rt ? ` <small>${rt}</small>` : ''}` : net ? `${esc(G.oppName || 'Soupeř')} <small>${rt ? rt + ' · ' : ''}online</small>`
       : `${ENGINES[G.engine].title} <small>${lvl.name} · ${lvl.elo}</small>`;
     const av = $('av' + pos);
     av.textContent = me ? '' : net ? '🌐' : '🤖';
@@ -345,6 +347,7 @@ function setPhase(p) {
   $('drawBtn').hidden = !(G.engine === 'online' && inGame());
   if (G.engine !== 'online' || !inGame()) $('onlineBar').hidden = true;
   showEvalBar(p === 'review' || (G.engine === 'human' && inGame()));
+  renderChallengeBar();
 }
 function showLive(on) {
   $('review').hidden = true;
@@ -508,6 +511,7 @@ function endGame(title, sub) {
   $('resultSub').textContent = sub;
   $('result').hidden = false;
   $('resultRematch').hidden = true;
+  $('resultRating').hidden = true;
   recordGame(title, sub);
   if (title === 'Výhra!') { tone(523, 0.15); tone(659, 0.15, 'triangle', 0.15, 0.12); tone(784, 0.3, 'triangle', 0.15, 0.24); }
   else tone(300, 0.3, 'triangle', 0.15);
@@ -613,6 +617,7 @@ function updateSetup() {
   const human = cfg.engine === 'human', net = cfg.engine === 'online';
   $('levelBox').hidden = human || net;
   $('onlineBox').hidden = !net || !$('invite').hidden;
+  $('ratedChk').checked = cfg.rated !== false;
   $('play').textContent = net ? 'Vytvořit pozvánku' : 'Hrát';
   $('colorLabel').textContent = human ? 'Deska z pohledu' : 'Hraju za';
   $('modeHint').textContent = net ? 'Hraješ s kamarádem přes internet: vytvoř pozvánku a pošli mu odkaz, nebo zadej jeho kód. '
@@ -636,6 +641,7 @@ function buildSetup() {
   document.querySelectorAll('#colorSeg button').forEach(b => b.onclick = () => { cfg.color = b.dataset.color; updateSetup(); });
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { cfg.mode = b.dataset.mode; updateSetup(); });
   $('level').oninput = e => { cfg.levels[cfg.engine] = +e.target.value; updateSetup(); };
+  $('ratedChk').onchange = e => { cfg.rated = e.target.checked; save(); };
   $('timeChips').innerHTML = TIMES.map(([id, label, sub]) => `<button data-time="${id}">${label}<small>${sub}</small></button>`).join('');
   document.querySelectorAll('#timeChips button').forEach(b => b.onclick = () => { cfg.time = b.dataset.time; updateSetup(); });
   updateKings();
@@ -1082,6 +1088,14 @@ function recordGame(title, sub) {
     reason: sub.slice(0, 100), mode: G.mode, time_control: net ? OL.game?.time_control || cfg.time : cfg.time, moves: Math.ceil(g.history().length / 2),
     pgn: pg.pgn(),
   };
+  // jména a rating do historie (u počítače jeho Elo, u mě rating z online profilu)
+  const meName = (PL.me?.username || me).slice(0, 40), botElo = parseInt(String(lvl.elo || '').replace(/\D/g, ''), 10) || null;
+  if (human) Object.assign(row, { white_name: 'Bílý', black_name: 'Černý' });
+  else if (net) Object.assign(row, { white_name: (OL.game?.white_name || '').slice(0, 40), black_name: (OL.game?.black_name || '').slice(0, 40),
+    white_rating: OL.game?.white_rating ?? null, black_rating: OL.game?.black_rating ?? null });
+  else Object.assign(row, G.player === 'w'
+    ? { white_name: meName, black_name: bot.slice(0, 40), white_rating: PL.me?.rating ?? null, black_rating: botElo }
+    : { white_name: bot.slice(0, 40), black_name: meName, white_rating: botElo, black_rating: PL.me?.rating ?? null });
   $('resultSaved').textContent = 'Ukládám do historie…';
   G.saved = account.saveGame(row);
   G.saved.then(() => { $('resultSaved').textContent = '✓ Uloženo do historie'; HIST.stale = true; if (activeTab() === 'account') loadHistory(); })
@@ -1124,20 +1138,37 @@ function renderStats() {
     ${rows ? `<table class="opp-table"><tr><td class="muted">Soupeř</td><td class="muted">V / R / P</td></tr>${rows}</table>` : ''}`;
 }
 
+const HF = { filter: 'all' };
+const tcLabel = t => (!t || t === 'none' ? '∞' : t.endsWith('+0') ? `${t.split('+')[0]} min` : t.replace('+', ' + '));
+function histNames(r) {
+  if (r.white_name || r.black_name) return { w: r.white_name || 'Bílý', b: r.black_name || 'Černý', wr: r.white_rating, br: r.black_rating };
+  if (r.opponent === 'human') return { w: 'Bílý', b: 'Černý' };
+  const me = PL.me?.username || account.displayName(account.currentUser()) || 'Ty';
+  const op = r.opponent === 'online' ? (r.opponent_name || 'Soupeř') : oppLabel(r);
+  return r.color === 'w' ? { w: me, b: op } : { w: op, b: me };
+}
 function renderHistory() {
-  const fmt = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  $('history').innerHTML = HIST.games.map(r => {
-    const human = r.opponent === 'human';
-    const pr = human ? 'none' : r.player_result;
-    const sym = human ? (r.result === '1-0' ? '1' : r.result === '0-1' ? '0' : '½') : { win: 'V', loss: 'P', draw: 'R' }[pr];
-    const acc = human ? (r.accuracy_w != null ? ` · přesnost ${r.accuracy_w.toFixed(0)} / ${r.accuracy_b.toFixed(0)}` : '')
-      : (r.color === 'w' ? r.accuracy_w : r.accuracy_b) != null ? ` · přesnost ${(r.color === 'w' ? r.accuracy_w : r.accuracy_b).toFixed(0)}` : '';
-    return `<div class="hg" data-id="${esc(r.id)}" title="Otevřít rozbor partie">
-      <div class="res ${pr}">${sym}</div>
-      <div class="info"><div>${esc(oppLabel(r))}${human ? '' : r.color === 'w' ? ' · bílými' : ' · černými'}</div>
-        <div class="muted">${esc(fmt.format(new Date(r.created_at)))} · ${esc(r.result.replace('1/2-1/2', '½–½'))} · ${plural(r.moves, 'tah', 'tahy', 'tahů')}${acc}</div>
-        <div class="muted">${esc(r.reason || '')}</div></div>
-      <button class="del" data-del="${esc(r.id)}" title="Smazat partii">✕</button>
+  const date = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const f = HF.filter;
+  const list = HIST.games.filter(r => f === 'all' || (f === 'online' ? r.opponent === 'online' : f === 'bot' ? ['builtin', 'stockfish'].includes(r.opponent) : r.favorite));
+  if (!list.length) { $('history').innerHTML = HIST.games.length ? '<p class="muted small">Žádné partie v tomhle výběru.</p>' : ''; return; }
+  $('history').innerHTML = `<div class="hrow hhead"><span></span><span>Hráči</span><span>Výsl.</span><span>Přesnost</span><span>Tahy</span><span></span></div>` + list.map(r => {
+    const human = r.opponent === 'human', n = histNames(r);
+    const icon = r.opponent === 'online' ? `<span class="tc">⏱</span><small>${esc(tcLabel(r.time_control))}</small>`
+      : human ? '<span class="tc">👥</span><small>2 hráči</small>' : '<span class="tc">🤖</span><small>počítač</small>';
+    const [sw, sb] = r.result === '1-0' ? ['1', '0'] : r.result === '0-1' ? ['0', '1'] : r.result === '1/2-1/2' ? ['½', '½'] : ['*', '*'];
+    const badge = human ? '' : `<i class="rb ${r.player_result}">${{ win: '+', loss: '−', draw: '=' }[r.player_result] || ''}</i>`;
+    const meW = !human && r.color === 'w', meB = !human && r.color === 'b';
+    const delta = d => (d == null ? '' : ` <em class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' + d : '−' + -d}</em>`);
+    const line = (c, name, rt, mine) => `<div class="pl"><span class="sqc ${c}"></span><b class="${mine ? 'mine' : ''}">${esc(name)}</b>${rt ? ` <span class="muted">(${rt})</span>` : ''}${mine ? delta(r.rating_delta) : ''}</div>`;
+    const acc = r.accuracy_w != null ? `<div>${r.accuracy_w.toFixed(1)}</div><div>${r.accuracy_b.toFixed(1)}</div>` : '<span class="rvbtn">Rozbor</span>';
+    return `<div class="hrow hg" data-id="${esc(r.id)}" title="${esc(r.reason || '')} – otevřít rozbor">
+      <div class="ic">${icon}</div>
+      <div class="pls">${line('w', n.w, n.wr, meW)}${line('b', n.b, n.br, meB)}</div>
+      <div class="sc"><div>${sw}</div><div>${sb}</div>${badge}</div>
+      <div class="ac">${acc}</div>
+      <div class="dt"><b>${r.moves}</b><small>${esc(date.format(new Date(r.created_at)))}</small></div>
+      <div class="act"><button class="fav ${r.favorite ? 'on' : ''}" data-fav="${esc(r.id)}" title="Oblíbená">${r.favorite ? '♥' : '♡'}</button><button class="del" data-del="${esc(r.id)}" title="Smazat partii">✕</button></div>
     </div>`;
   }).join('');
 }
@@ -1209,7 +1240,9 @@ function showAccount(user, event) {
     $('accName').textContent = account.displayName(user);
     $('accEmail').textContent = user.email;
     if (event === 'SIGNED_IN' || event === undefined) { HIST.stale = true; if (activeTab() === 'account') loadHistory(); }
+    if (!PL.me || PL.me.id !== user.id) socialStart(user);
   } else {
+    socialStop();
     if (event === undefined) checkInviteLink();
     HIST.games = []; HIST.stale = true;
     $('stats').innerHTML = ''; $('history').innerHTML = '';
@@ -1246,7 +1279,21 @@ function buildAccount() {
     finally { $('authSubmit').disabled = false; }
   };
   $('signOut').onclick = () => account.signOut();
+  document.querySelectorAll('#histFilter button').forEach(b => b.onclick = () => {
+    HF.filter = b.dataset.hf;
+    document.querySelectorAll('#histFilter button').forEach(x => x.classList.toggle('on', x === b));
+    renderHistory();
+  });
   $('history').onclick = async e => {
+    const fav = e.target.closest('[data-fav]');
+    if (fav) {
+      e.stopPropagation();
+      const r = HIST.games.find(x => x.id === fav.dataset.fav);
+      if (!r) return;
+      r.favorite = !r.favorite; renderHistory();
+      try { await account.updateGame(r.id, { favorite: r.favorite }); } catch (err) { r.favorite = !r.favorite; renderHistory(); alert(account.errorText(err)); }
+      return;
+    }
     const del = e.target.closest('[data-del]');
     if (del) {
       e.stopPropagation();
@@ -1285,16 +1332,22 @@ function needLogin() {
   return true;
 }
 
-async function onlineCreate() {
+async function onlineCreate(friend = null) {
   if (needLogin()) return;
   $('play').disabled = true;
-  try { showInvite(await online.create(cfg.color, cfg.time, myName())); }
+  try { showInvite(await online.create(cfg.color, cfg.time, myName(), cfg.rated !== false, friend?.id || null), friend?.username); }
   catch (e) { onlineMsg(online.errorText(e)); }
   finally { $('play').disabled = false; }
 }
 
-function showInvite(g) {
+function showInvite(g, friendName) {
   OL.game = g;
+  OL.ratedShown = null;
+  $('inviteTitle').textContent = friendName ? `Výzva pro ${friendName}` : 'Pozvánka je připravená';
+  $('inviteHint').textContent = friendName
+    ? `${friendName} uvidí výzvu v aplikaci (záložka Hráči). Partie začne, jakmile ji přijme.${g.rated ? ' Hodnocená partie.' : ' Přátelská partie – bez ratingu.'}`
+    : `Pošli kamarádovi odkaz nebo kód. Hra začne, jakmile se připojí (musí mít účet).${g.rated ? ' Hodnocená partie.' : ' Přátelská partie – bez ratingu.'}`;
+  $('inviteWait').textContent = friendName ? `Čekám, až ${friendName} přijme výzvu…` : 'Čekám na soupeře…';
   $('inviteCode').textContent = g.code;
   $('inviteLink').value = inviteUrl(g.code);
   $('invite').hidden = false; $('play').hidden = true; $('onlineBox').hidden = true;
@@ -1308,6 +1361,7 @@ function hideInvite() {
 
 async function onlineJoin(code) {
   if (needLogin()) return;
+  if (inGame()) { onlineMsg('Nejdřív dohraj nebo vzdej rozehranou partii.'); return; }
   code = (code || '').trim().toUpperCase();
   if (!/^[0-9A-F]{6}$/.test(code)) { onlineMsg('Kód má 6 znaků (čísla a písmena A–F).'); return; }
   $('joinBtn').disabled = true;
@@ -1328,7 +1382,7 @@ function startOnline(g) {
   if (location.search.includes('hra=')) history.replaceState(null, '', location.pathname);
   const c = new Chess();
   for (const u of g.moves) c.move(uciObj(u));
-  OL.game = g; OL.applied = g.moves.length;
+  OL.game = g; OL.applied = g.moves.length; OL.ratedShown = null;
   Object.assign(G, {
     chess: c, player: me, orient: me, engine: 'online', level: 0, mode: cfg.mode,
     pending: null, lastMove: c.history({ verbose: true }).at(-1) || null, selected: null, arrows: [], saved: null,
@@ -1349,7 +1403,8 @@ function startOnline(g) {
   if (c.turn() === me) toPlayer(); else waitOpponent();
   syncClocks(g, true);
   renderOnlineBar();
-  if (g.status === 'finished') finishOnline(g);
+  if (g.status === 'finished') { finishOnline(g); showRatingResult(g); }
+  renderChallengeBar();
 }
 
 function waitOpponent() {
@@ -1380,7 +1435,7 @@ function onOnlineRow(row) {
   const prev = OL.game;
   OL.game = row;
   if (row.status === 'aborted') {
-    if (!$('invite').hidden) { hideInvite(); onlineMsg('Pozvánka byla zrušena.', ''); }
+    if (!$('invite').hidden) { hideInvite(); onlineMsg(row.reason === 'Výzva odmítnuta' ? 'Soupeř výzvu odmítl.' : 'Pozvánka byla zrušena.', ''); }
     else if (G.engine === 'online' && inGame()) endGame('Partie zrušena', row.reason || 'Soupeř partii zrušil');
     stopWatch();
     return;
@@ -1398,8 +1453,22 @@ function onOnlineRow(row) {
     opponentMove(row.moves[i]);
   }
   if (newMoves || row.status !== prev.status || row.clock_w !== prev.clock_w || row.clock_b !== prev.clock_b) syncClocks(row, false);
-  if (row.status === 'finished') finishOnline(row);
+  if (row.status === 'finished') { finishOnline(row); showRatingResult(row); }
   renderOnlineBar();
+}
+
+// Změna ratingu po hodnocené partii (spočítá ji server)
+function showRatingResult(g) {
+  if (OL.ratedShown === g.id || G.phase !== 'over') return;
+  const el = $('resultRating');
+  if (!g.rated) { OL.ratedShown = g.id; el.textContent = 'Přátelská partie – rating se nemění'; el.className = 'result-rating muted'; el.hidden = false; return; }
+  const d = G.player === 'w' ? g.white_delta : g.black_delta, before = G.player === 'w' ? g.white_rating : g.black_rating;
+  if (d == null) return;                                 // počká na další stav ze serveru
+  OL.ratedShown = g.id;
+  el.innerHTML = `Rating <b>${before + d}</b> <em class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' + d : '−' + -d}</em>`;
+  el.className = 'result-rating'; el.hidden = false;
+  G.saved?.then(id => id && account.updateGame(id, { rating_delta: d })).then(() => { HIST.stale = true; }).catch(() => {});
+  loadProfile();
 }
 
 function opponentMove(uci) {
@@ -1498,6 +1567,176 @@ function checkInviteLink() {
   else onlineMsg('Máš pozvánku do online hry. Nejdřív se přihlas nebo zaregistruj v záložce Účet, pak klikni na „Připojit se“.', 'ok');
 }
 
+// ================================================================ hráči: profil, přátelé, žebříček, výzvy
+const PL = { me: null, fr: null, ladder: null, chal: [], stop: null, tab: 'friends', ld: 'all', seen: new Set() };
+const plMsg = (id, t, kind = 'err') => { const m = $(id); m.textContent = t; m.className = 'small ' + kind; };
+const initial = n => esc((n || '?')[0].toUpperCase());
+
+function socialStart(user) {
+  socialStop();
+  PL.me = { id: user.id };
+  $('plOff').hidden = true; $('plIn').hidden = false;
+  loadProfile(account.displayName(user));
+  refreshSocial();
+  PL.stop = social.watchChallenges(user.id, refreshSocial);
+}
+function socialStop() {
+  if (PL.stop) PL.stop();
+  Object.assign(PL, { me: null, fr: null, ladder: null, chal: [], stop: null, seen: new Set() });
+  $('plOff').hidden = false; $('plIn').hidden = true;
+  renderChallengeBar(); renderBadge();
+}
+async function loadProfile(name) {
+  if (!PL.me) return;
+  try {
+    const p = await social.ensureProfile(name || account.displayName(account.currentUser()));
+    if (PL.me?.id !== p.id) return;
+    PL.me = p; renderProfile();
+    if (PL.tab === 'ladder') loadLadder();
+  } catch (e) { plMsg('plMsg', social.errorText(e)); }
+}
+function renderProfile() {
+  const p = PL.me;
+  if (!p?.username) return;
+  $('plName').textContent = p.username;
+  $('plRating').textContent = p.rating;
+  $('plSub').textContent = p.games
+    ? `${plural(p.games, 'hodnocená partie', 'hodnocené partie', 'hodnocených partií')} · V ${p.wins} / R ${p.draws} / P ${p.losses} · nejvyšší ${p.peak_rating}`
+    : 'Zatím žádná hodnocená partie';
+}
+async function refreshSocial() {
+  const me = PL.me?.id;
+  if (!me) return;
+  try {
+    const [chal, fr] = await Promise.all([social.challenges(me), social.friends(me)]);
+    if (PL.me?.id !== me) return;
+    const fresh = chal.filter(c => !PL.seen.has(c.id));
+    chal.forEach(c => PL.seen.add(c.id));
+    if (fresh.length && PL.chal !== null) { tone(660, 0.12); tone(880, 0.16, 'triangle', 0.12, 0.12); }
+    PL.chal = chal; PL.fr = fr;
+    renderChallenges(); renderFriends(); renderChallengeBar(); renderBadge();
+  } catch { /* zkusí to příště */ }
+}
+function renderBadge() {
+  const n = PL.chal.length + (PL.fr?.incoming.length || 0);
+  $('playersBadge').hidden = !n; $('playersBadge').textContent = n;
+}
+function chalText(c) {
+  const name = c.white === c.creator ? c.white_name : c.black_name, rt = c.white === c.creator ? c.white_rating : c.black_rating;
+  const col = c.white === c.creator ? 'černými' : 'bílými';
+  return `<b>${esc(name)}</b>${rt ? ` (${rt})` : ''} tě vyzývá · ${esc(tcLabel(c.time_control))} · hraješ ${col} · ${c.rated ? 'hodnocená' : 'přátelská'}`;
+}
+const chalButtons = c => `<button class="btn green" data-chal="${esc(c.code)}">Přijmout</button><button class="btn subtle" data-decl="${esc(c.id)}">Odmítnout</button>`;
+function renderChallenges() {
+  $('challengeList').innerHTML = PL.chal.length ? '<h3>Výzvy</h3>' + PL.chal.map(c => `<div class="chal">⚔ <span>${chalText(c)}</span><div>${chalButtons(c)}</div></div>`).join('') : '';
+}
+function renderChallengeBar() {
+  const c = PL.chal[0], bar = $('challengeBar');
+  bar.hidden = !c || inGame() || !$('invite').hidden;
+  if (!bar.hidden) bar.innerHTML = `⚔ <span>${chalText(c)}</span>${chalButtons(c)}`;
+}
+async function acceptChallenge(code) {
+  if (inGame()) { alert('Nejdřív dohraj nebo vzdej rozehranou partii.'); return; }
+  if (RV.active) closeReview();
+  await onlineJoin(code);
+  if (G.engine !== 'online' || !inGame()) { showTab('game'); }
+  refreshSocial();
+}
+async function declineChallenge(id) {
+  try { await online.action(id, 'decline'); } catch { /* už neplatí */ }
+  refreshSocial();
+}
+function friendRow(p, buttons) {
+  return `<div class="prow"><div class="pav">${initial(p.username)}</div><div class="pn"><b>${esc(p.username)}</b><small>${p.rating} · ${plural(p.games, 'partie', 'partie', 'partií')}</small></div>${buttons}</div>`;
+}
+function renderFriends() {
+  const fr = PL.fr;
+  if (!fr) { $('friendList').innerHTML = '<p class="muted small">Načítám…</p>'; return; }
+  let html = '';
+  if (fr.incoming.length) html += '<h3>Žádosti o přátelství</h3>' + fr.incoming.map(p => friendRow(p,
+    `<button class="btn green" data-facc="${esc(p.id)}">Přijmout</button><button class="btn subtle" data-fdec="${esc(p.id)}">✕</button>`)).join('');
+  html += `<h3>Přátelé (${fr.friends.length})</h3>`;
+  html += fr.friends.length ? fr.friends.map(p => friendRow(p,
+    `<button class="btn green" data-vs="${esc(p.id)}" data-name="${esc(p.username)}">Vyzvat</button><button class="btn subtle" data-frem="${esc(p.id)}" data-name="${esc(p.username)}" title="Odebrat z přátel">✕</button>`)).join('')
+    : '<p class="muted small">Zatím nikoho. Přidej kamaráda podle jeho přezdívky (najde ji v záložce Hráči nahoře).</p>';
+  if (fr.outgoing.length) html += '<h3>Čeká na potvrzení</h3>' + fr.outgoing.map(p => friendRow(p,
+    `<button class="btn subtle" data-frem="${esc(p.id)}" data-name="${esc(p.username)}" title="Zrušit žádost">✕</button>`)).join('');
+  $('friendList').innerHTML = html;
+}
+async function loadLadder() {
+  try {
+    PL.ladder = await social.leaderboard();
+    if (PL.ld === 'friends' && PL.fr) {
+      const ids = [PL.me.id, ...PL.fr.friends.map(p => p.id)];
+      PL.ladder = (await social.profilesById(ids)).sort((a, b) => b.rating - a.rating);
+    }
+    renderLadder();
+  } catch (e) { $('ladder').innerHTML = `<p class="small err">${esc(social.errorText(e))}</p>`; }
+}
+function renderLadder() {
+  const rows = PL.ladder || [];
+  $('ladder').innerHTML = rows.length ? rows.map((p, i) => `<div class="prow ${p.id === PL.me?.id ? 'me' : ''}">
+      <div class="rank ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div><div class="pav">${initial(p.username)}</div>
+      <div class="pn"><b>${esc(p.username)}</b><small>V ${p.wins} / R ${p.draws} / P ${p.losses}</small></div><div class="prt">${p.rating}</div></div>`).join('')
+    : '<p class="muted small">Zatím nikdo nemá dohranou hodnocenou partii. Buď první!</p>';
+}
+function setPlTab(t) {
+  PL.tab = t;
+  document.querySelectorAll('#plSeg button').forEach(b => b.classList.toggle('on', b.dataset.pl === t));
+  $('plFriends').hidden = t !== 'friends'; $('plLadder').hidden = t !== 'ladder';
+  if (t === 'ladder') loadLadder();
+}
+function buildPlayers() {
+  document.querySelectorAll('#plSeg button').forEach(b => b.onclick = () => setPlTab(b.dataset.pl));
+  document.querySelectorAll('#ladderSeg button').forEach(b => b.onclick = () => {
+    PL.ld = b.dataset.ld;
+    document.querySelectorAll('#ladderSeg button').forEach(x => x.classList.toggle('on', x === b));
+    loadLadder();
+  });
+  document.querySelector('[data-tab=players]').addEventListener('click', () => { refreshSocial(); loadProfile(); });
+  $('plRename').onclick = () => { $('renameForm').hidden = !$('renameForm').hidden; $('renameIn').value = PL.me?.username || ''; $('renameIn').focus(); };
+  $('renameForm').onsubmit = async e => {
+    e.preventDefault();
+    try { PL.me = await social.setUsername($('renameIn').value.trim()); renderProfile(); $('renameForm').hidden = true; plMsg('plMsg', 'Přezdívka změněna.', 'ok'); }
+    catch (err) { plMsg('plMsg', social.errorText(err)); }
+  };
+  $('addFriend').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('friendIn').value.trim();
+    if (!name) return;
+    try {
+      const r = await social.friendRequest(name);
+      plMsg('friendMsg', r === 'accepted' ? `${name} je teď tvůj přítel.` : r === 'exists' ? 'Žádost už jsi poslal.' : `Žádost odeslána hráči ${name}.`, 'ok');
+      $('friendIn').value = ''; refreshSocial();
+    } catch (err) { plMsg('friendMsg', social.errorText(err)); }
+  };
+  $('friendList').onclick = async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    try {
+      if (b.dataset.facc) await social.friendRespond(b.dataset.facc, true);
+      else if (b.dataset.fdec) await social.friendRespond(b.dataset.fdec, false);
+      else if (b.dataset.frem) { if (!confirm(`Odebrat ${b.dataset.name}?`)) return; await social.friendRemove(b.dataset.frem); }
+      else if (b.dataset.vs) {
+        if (inGame()) { plMsg('friendMsg', 'Nejdřív dohraj rozehranou partii.'); return; }
+        if (!$('invite').hidden) { plMsg('friendMsg', 'Už máš otevřenou pozvánku – nejdřív ji zruš.'); return; }
+        if (RV.active) closeReview();
+        cfg.engine = 'online'; updateSetup(); showTab('game');
+        await onlineCreate({ id: b.dataset.vs, username: b.dataset.name });
+        return;
+      }
+      refreshSocial();
+    } catch (err) { plMsg('friendMsg', social.errorText(err)); }
+  };
+  const onChal = e => {
+    const a = e.target.closest('[data-chal]'), d = e.target.closest('[data-decl]');
+    if (a) acceptChallenge(a.dataset.chal);
+    if (d) declineChallenge(d.dataset.decl);
+  };
+  $('challengeList').onclick = onChal;
+  $('challengeBar').onclick = onChal;
+}
+
 // ================================================================ PGN
 function gamePgn(c, white, black, result) {
   const pg = new Chess();
@@ -1569,6 +1808,7 @@ applyTheme();
 buildLook();
 buildCamera();
 buildSetup();
+buildPlayers();
 buildAccount();
 setPhase('setup');
 if ('speechSynthesis' in window) speechSynthesis.getVoices();

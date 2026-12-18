@@ -31,6 +31,7 @@
           <div class="result-card">
             <div class="result-title" id="resultTitle"></div>
             <div class="result-sub" id="resultSub"></div>
+            <div class="result-rating" id="resultRating" hidden></div>
             <div class="muted small" id="resultSaved"></div>
             <button class="btn green" id="resultRematch" hidden>Odveta</button>
             <button class="btn green" id="resultReview">Rozbor partie</button>
@@ -54,8 +55,10 @@
       <button data-tab="game" class="active"><span>♟</span>Hra</button>
       <button data-tab="camera"><span>◉</span>Kamera</button>
       <button data-tab="look"><span>◐</span>Vzhled</button>
+      <button data-tab="players"><span>♛</span>Hráči<i class="badge" id="playersBadge" hidden></i></button>
       <button data-tab="account"><span>☺</span><b id="tabAccount">Účet</b></button>
     </nav>
+    <div id="challengeBar" class="challenge-bar" hidden></div>
 
     <!-- HRA -->
     <div class="panel" data-panel="game">
@@ -99,18 +102,20 @@
             <button class="btn green" id="joinBtn">Připojit se</button>
           </div>
           <div id="onlineMsg" class="small"></div>
+          <label class="field rated-row"><input type="checkbox" id="ratedChk"> Hodnocená partie <span class="muted small">(výhra přidá rating, prohra ubere)</span></label>
+          <p class="muted small">Kamaráda můžeš vyzvat i přímo – záložka <b>Hráči</b> → Přátelé → Vyzvat.</p>
         </div>
 
         <div id="invite" hidden>
-          <h3>Pozvánka je připravená</h3>
+          <h3 id="inviteTitle">Pozvánka je připravená</h3>
           <div class="invite-code" id="inviteCode"></div>
-          <p class="muted small">Pošli kamarádovi odkaz nebo kód. Hra začne, jakmile se připojí (musí mít účet).</p>
+          <p class="muted small" id="inviteHint">Pošli kamarádovi odkaz nebo kód. Hra začne, jakmile se připojí (musí mít účet).</p>
           <div class="row join">
             <input id="inviteLink" readonly>
             <button class="btn" id="copyLink">Kopírovat</button>
           </div>
           <button class="btn" id="shareLink" hidden>Sdílet…</button>
-          <div class="waiting"><span class="spinner"></span>Čekám na soupeře…</div>
+          <div class="waiting"><span class="spinner"></span><span id="inviteWait">Čekám na soupeře…</span></div>
           <button class="btn subtle" id="cancelInvite">Zrušit pozvánku</button>
         </div>
 
@@ -214,6 +219,52 @@
       <label class="toggle"><input type="checkbox" id="optSound"><span></span>Zvuky</label>
       <label class="toggle"><input type="checkbox" id="optVoice"><span></span>Hlasové hlášení tahů počítače</label>
     </div>
+    <!-- HRÁČI -->
+    <div class="panel" data-panel="players" hidden>
+      <div id="plOff">
+        <h3>Hráči</h3>
+        <p class="muted small">Pro rating, přátele a žebříček se přihlas v záložce <b>Účet</b>.</p>
+      </div>
+      <div id="plIn" hidden>
+        <div class="profile-card">
+          <div class="avatar me"></div>
+          <div class="pinfo">
+            <div class="pname"><span id="plName"></span> <button class="link" id="plRename" title="Změnit přezdívku">✎</button></div>
+            <div class="muted small" id="plSub"></div>
+          </div>
+          <div class="rating-big"><b id="plRating">–</b><span>rating</span></div>
+        </div>
+        <form id="renameForm" class="row join" hidden>
+          <input id="renameIn" maxlength="20" placeholder="Nová přezdívka" autocomplete="off" spellcheck="false">
+          <button class="btn green" type="submit">Uložit</button>
+        </form>
+        <div id="plMsg" class="small"></div>
+
+        <div id="challengeList"></div>
+
+        <div class="seg" id="plSeg">
+          <button data-pl="friends" class="on">Přátelé</button>
+          <button data-pl="ladder">Žebříček</button>
+        </div>
+
+        <div id="plFriends">
+          <form id="addFriend" class="row join">
+            <input id="friendIn" maxlength="20" placeholder="Přezdívka přítele" autocomplete="off" spellcheck="false">
+            <button class="btn green" type="submit">Přidat</button>
+          </form>
+          <div id="friendMsg" class="small"></div>
+          <div id="friendList" class="plist"></div>
+        </div>
+        <div id="plLadder" hidden>
+          <div class="seg small-seg" id="ladderSeg">
+            <button data-ld="all" class="on">Všichni</button><button data-ld="friends">Přátelé</button>
+          </div>
+          <div id="ladder" class="plist"></div>
+        </div>
+        <p class="muted small">Rating začíná na 1200 a mění se jen v hodnocených online partiích (Elo). Prvních 30 partií se mění rychleji. Partie zrušené do 2. tahu se nepočítají.</p>
+      </div>
+    </div>
+
     <!-- ÚČET -->
     <div class="panel" data-panel="account" hidden>
       <div id="accOff" hidden>
@@ -246,6 +297,9 @@
         <h3>Statistiky</h3>
         <div id="stats"></div>
         <h3>Historie partií</h3>
+        <div class="seg small-seg" id="histFilter">
+          <button data-hf="all" class="on">Vše</button><button data-hf="online">Online</button><button data-hf="bot">Počítač</button><button data-hf="fav">♥ Oblíbené</button>
+        </div>
         <div id="history" class="history"></div>
       </div>
     </div>
