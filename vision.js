@@ -135,6 +135,13 @@ export async function startCamera(deviceId, plain = false) {
   localStorage.setItem('sachy.camera', st.stream.getVideoTracks()[0]?.getSettings().deviceId || '');
 }
 
+// Vypne kameru úplně (zhasne i kontrolka kamery v systému)
+export function stopCamera() {
+  if (st.stream) st.stream.getTracks().forEach(t => t.stop());
+  st.stream = null; st.prev = null; st.ref = null;
+  video.srcObject = null;
+}
+
 export async function listCameras() {
   const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
   const current = st.stream?.getVideoTracks()[0]?.getSettings().deviceId;

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#262421">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.supabase.co; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Šachy s kamerou</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -29,6 +31,7 @@
           <div class="result-card">
             <div class="result-title" id="resultTitle"></div>
             <div class="result-sub" id="resultSub"></div>
+            <div class="muted small" id="resultSaved"></div>
             <button class="btn green" id="resultReview">Rozbor partie</button>
             <button class="btn" id="resultNew">Nová hra</button>
             <button class="btn subtle" id="resultClose">Zobrazit desku</button>
@@ -50,6 +53,7 @@
       <button data-tab="game" class="active"><span>♟</span>Hra</button>
       <button data-tab="camera"><span>◉</span>Kamera</button>
       <button data-tab="look"><span>◐</span>Vzhled</button>
+      <button data-tab="account"><span>☺</span><b id="tabAccount">Účet</b></button>
     </nav>
 
     <!-- HRA -->
@@ -142,6 +146,7 @@
       </div>
       <div class="row">
         <button class="btn green" id="startCam">Zapnout kameru</button>
+        <button class="btn" id="stopCam" hidden>Vypnout</button>
         <select id="cameraSelect"><option value="">Výchozí kamera</option></select>
       </div>
       <div class="row">
@@ -151,6 +156,7 @@
       <label class="field">Citlivost <input type="range" id="threshold" min="6" max="60"><span id="thresholdVal"></span></label>
       <label class="toggle"><input type="checkbox" id="auto"><span></span>Rozpoznat tah automaticky (bez mezerníku)</label>
       <div id="camMsg" class="muted small"></div>
+      <p class="privacy small">🔒 Obraz z kamery se zpracovává jen v tomto zařízení – nikam se neposílá ani neukládá (ani při přihlášení k účtu se neukládá). Ukládá se jen zápis tahů.</p>
       <details class="help">
         <summary>Jak připojit telefon a zkalibrovat</summary>
         <ol>
@@ -173,6 +179,41 @@
       <label class="toggle"><input type="checkbox" id="optDots"><span></span>Ukazovat možné tahy</label>
       <label class="toggle"><input type="checkbox" id="optSound"><span></span>Zvuky</label>
       <label class="toggle"><input type="checkbox" id="optVoice"><span></span>Hlasové hlášení tahů počítače</label>
+    </div>
+    <!-- ÚČET -->
+    <div class="panel" data-panel="account" hidden>
+      <div id="accOff" hidden>
+        <h3>Účty</h3>
+        <p class="muted small">Účty zatím nejsou nastavené – chybí připojení k databázi Supabase (soubor <code>config.js</code>). Návod je v README.</p>
+      </div>
+      <div id="accLoading" class="muted small">Načítám…</div>
+
+      <form id="authForm" class="auth" hidden autocomplete="on">
+        <div class="seg" id="authSeg">
+          <button type="button" data-auth="in" class="on">Přihlásit</button>
+          <button type="button" data-auth="up">Registrovat</button>
+        </div>
+        <label class="field col" id="nameRow" hidden>Přezdívka <input id="authName" maxlength="30" autocomplete="nickname"></label>
+        <label class="field col" id="emailRow">E-mail <input id="authEmail" type="email" required autocomplete="email"></label>
+        <label class="field col" id="passRow">Heslo <input id="authPass" type="password" minlength="8" required autocomplete="current-password"></label>
+        <label class="field col" id="pass2Row" hidden>Heslo znovu <input id="authPass2" type="password" minlength="8" autocomplete="new-password"></label>
+        <div id="authMsg" class="small"></div>
+        <button class="btn green big" id="authSubmit" type="submit">Přihlásit</button>
+        <button class="btn subtle" id="authForgot" type="button">Zapomenuté heslo</button>
+        <p class="muted small">Po přihlášení se každá dohraná partie uloží do historie a počítají se statistiky. Partie vidíš jen ty.</p>
+      </form>
+
+      <div id="accIn" hidden>
+        <div class="acc-head">
+          <div class="avatar me"></div>
+          <div class="pinfo"><div class="pname" id="accName"></div><div class="muted small" id="accEmail"></div></div>
+          <button class="btn subtle" id="signOut">Odhlásit</button>
+        </div>
+        <h3>Statistiky</h3>
+        <div id="stats"></div>
+        <h3>Historie partií</h3>
+        <div id="history" class="history"></div>
+      </div>
     </div>
   </aside>
 </div>

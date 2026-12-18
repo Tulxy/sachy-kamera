@@ -50,12 +50,39 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 - **Dva hráči:** hrajete spolu na skutečné šachovnici (nebo na obrazovce), aplikace jen zapisuje tahy obou,
   hlídá šachové hodiny a ukazuje hodnocení pozice; volitelně i nejlepší tah
 - **Rozbor partie** (po skončení hry, ve hře dvou hráčů kdykoliv): přesnost obou hráčů, graf hodnocení,
-  každý tah označený jako nejlepší / výborný / dobrý / nepřesnost / chyba / hrubá chyba a s ukázkou
-  lepšího tahu; tahy se procházejí šipkami ← →
+  každý tah označený jako **brilantní !!** (oběť, která vychází), **skvělý !** (jediný dobrý tah),
+  **záludný ⚡** (nastražená past – soupeř má jen jednu dobrou odpověď), nejlepší / výborný / dobrý /
+  nepřesnost / chyba / hrubá chyba, s ukázkou lepšího tahu; tahy se procházejí šipkami ← →
+- **Účty** (záložka Účet): přihlášení e-mailem a heslem, historie partií s rozborem a statistiky
+  (úspěšnost, výhry/remízy/prohry podle soupeře, průměrná přesnost, série výher)
 - Šachové hodiny: bez času, 1, 3, 3+2, 5, 10, 15+10, 30 minut; prohra na čas
 - Vzhled: 8 barev šachovnice, 7 sad figurek, souřadnice, nápověda tahů, zvuky, hlas
 - Režimy: **Skutečná šachovnice** (kamera) nebo **Jen obrazovka**
 - Tahání figurek myší i klikání, zápis partie, vrácení tahu, otočení desky, vzdání
+
+## Účty (Supabase) – jednorázové nastavení
+
+Účty a historie partií běží na [Supabase](https://supabase.com) (zdarma). Bez nastavení aplikace funguje dál, jen bez účtů.
+
+1. Na supabase.com si založ účet a **New project** (region např. Frankfurt, heslo k databázi si ulož – do aplikace nepatří).
+2. **SQL Editor → New query**, vlož celý obsah souboru [`supabase.sql`](supabase.sql) a dej **Run**.
+   Vytvoří tabulku partií a pravidla, díky kterým každý vidí jen svoje partie.
+3. **Authentication → URL Configuration:** *Site URL* nastav na `https://tulxy.github.io/sachy-kamera/`
+   a do *Redirect URLs* přidej totéž a `http://localhost:8765/` (odkazy v potvrzovacích e-mailech).
+4. **Authentication → Sign In / Providers → Email:** nech zapnuté *Confirm email*.
+   V **Authentication → Policies / Passwords** nastav minimální délku hesla aspoň 8.
+5. **Project Settings → API:** zkopíruj *Project URL* a klíč **anon public** do [`config.js`](config.js)
+   a nahraj změnu (`git push`). Klíč **service_role** do aplikace nikdy nedávej.
+
+### Zabezpečení
+
+- **Kamera:** obraz se zpracovává jen v prohlížeči na tvém zařízení, nikam se neposílá ani neukládá.
+  Stránka má nastavenou Content-Security-Policy, která povoluje spojení jen na vlastní web,
+  jsDelivr (knihovny) a Supabase – i kdyby se do stránky dostal cizí kód, obraz nemá kam odeslat.
+  Kamera jde kdykoliv vypnout tlačítkem **Vypnout** (zhasne i kontrolka).
+- **Účty:** hesla spravuje Supabase Auth (aplikace je nikde neukládá), přihlášení přes PKCE.
+  Do databáze se ukládá jen zápis tahů a výsledek. Přístup hlídá Row Level Security přímo v databázi:
+  nepřihlášený nevidí nic, přihlášený jen svoje partie.
 
 ## Kamera
 

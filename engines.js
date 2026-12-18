@@ -101,25 +101,29 @@ class StockfishEngine {
     return p;
   }
 
-  // Ohodnocení pozice plnou silou. Vrací skóre z pohledu strany na tahu + nejlepší tah (UCI).
-  analyze(fen, { depth = 13, time = 600 } = {}) {
+  // Ohodnocení pozice plnou silou. Vrací skóre z pohledu strany na tahu, nejlepší tah (UCI)
+  // a skóre druhého nejlepšího tahu (second), podle kterého se pozná „jediný dobrý tah“.
+  analyze(fen, { depth = 13, time = 700 } = {}) {
     const run = async () => {
       await this.init();
-      let cp = 0, mate = null;
+      const pv = { 1: { cp: 0, mate: null }, 2: null };
       const onInfo = l => {
         const m = l.match(/ score (cp|mate) (-?\d+)/);
-        if (l.startsWith('info') && m) {
-          if (m[1] === 'cp') { cp = +m[2]; mate = null; } else mate = +m[2];
-        }
+        if (!l.startsWith('info') || !m || / (upper|lower)bound/.test(l)) return;
+        const k = +(l.match(/ multipv (\d+)/)?.[1] || 1);
+        if (k > 2) return;
+        pv[k] = m[1] === 'cp' ? { cp: +m[2], mate: null } : { cp: 0, mate: +m[2] };
       };
       this.listeners.push(onInfo);
       this.send('setoption name Skill Level value 20');
+      this.send('setoption name MultiPV value 2');
       this.send(`position fen ${fen}`);
       this.send(`go depth ${depth} movetime ${time}`);
       const line = await this.waitFor(l => l.startsWith('bestmove'));
       this.listeners.splice(this.listeners.indexOf(onInfo), 1);
+      this.send('setoption name MultiPV value 1');
       const best = line.split(' ')[1];
-      return { cp, mate, best: best && best !== '(none)' ? best : null };
+      return { ...pv[1], second: pv[2], best: best && best !== '(none)' ? best : null };
     };
     const p = this.queue.then(run);
     this.queue = p.catch(() => {});
