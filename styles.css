@@ -64,7 +64,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .side { width: var(--side); flex: none; background: var(--panel); border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
 .tabs { display: flex; background: var(--panel2); }
 .tabs button { flex: 1; background: none; border: 0; padding: 12px 6px 10px; color: var(--muted); font-weight: 600; font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 2px; border-bottom: 3px solid transparent; }
-.tabs button span { font-size: 18px; }
 .tabs button.active { color: #fff; background: var(--panel); border-bottom-color: var(--green); }
 .panel { padding: 16px 18px 18px; overflow: auto; flex: 1; display: flex; flex-direction: column; }
 #setup, #live { display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -296,3 +295,122 @@ button.link { background: none; border: 0; color: var(--muted); padding: 0 4px; 
 .rated-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; flex-wrap: wrap; }
 .rated-row input { accent-color: var(--green); width: 16px; height: 16px; }
 .result-rating { margin: -8px 0 12px; font-size: 15px; }
+
+/* =====================================================================
+   Vzhled aplikace (2. verze) – karty, ikony, mobilní rozložení
+   ===================================================================== */
+:root { --bg: #2b2a27; --panel: #22211f; --panel2: #1b1a18; --card: #2a2926; --line: #383633; --radius: 12px; --side: 410px; }
+body { background: radial-gradient(1200px 700px at 30% 0%, #34322e 0%, var(--bg) 60%); }
+.app { gap: 28px; padding: 18px 26px; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* panel a záložky */
+.side { border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.35); border: 1px solid #2f2d2a; }
+.tabs { padding: 6px; gap: 4px; background: var(--panel2); }
+.tabs button { border: 0; border-radius: 10px; padding: 8px 4px 6px; gap: 3px; font-size: 12px; transition: background .15s, color .15s; }
+.tabs button svg { width: 22px; height: 22px; }
+.tabs button:hover { color: #ddd; }
+.tabs button.active { background: #33312d; color: #fff; box-shadow: inset 0 -2px 0 var(--green); }
+.tabs button.active svg { color: var(--green); }
+.tl { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel { padding: 18px 18px 20px; scrollbar-width: thin; scrollbar-color: #4a4744 transparent; }
+
+/* tlačítka */
+.btn { border-radius: 10px; transition: background .15s, transform .05s; }
+.btn.big { border-radius: 12px; letter-spacing: .01em; }
+.seg { border-radius: 10px; }
+.seg button { border-radius: 8px; transition: background .15s, color .15s; }
+.chips button { border-radius: 10px; transition: border-color .15s, background .15s; }
+.chips button:hover, .seg button:hover { color: #fff; }
+.level, .statusbox, .moves, .rv-comment, .rv-acc > div, .prow, .hg, .chal { border-radius: 10px; }
+
+/* přepínač s popisem */
+.card-toggle { align-items: flex-start; background: var(--panel2); border-radius: 10px; padding: 12px; margin-top: 12px; }
+.card-toggle > div { display: flex; flex-direction: column; gap: 2px; }
+.card-toggle small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.card-toggle span { margin-top: 2px; }
+
+/* lišty hráčů a hodiny */
+.pbar { height: 56px; padding: 0 2px; }
+.avatar { border-radius: 8px; }
+.clock { border-radius: 8px; font-size: 22px; transition: background .2s, color .2s; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+.clock.on { box-shadow: 0 0 0 2px rgba(129,182,76,.0), 0 4px 14px rgba(0,0,0,.25); }
+.board-wrap { border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.45); }
+
+/* stav hry */
+.statusbox { background: linear-gradient(180deg, #2c2b28, #242320); border: 1px solid var(--line); padding: 14px 16px; }
+#status { font-size: 19px; letter-spacing: -.01em; }
+#hint:empty { display: none; }
+
+/* živá analýza */
+.livebox { margin-top: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.live-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.live-title { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+.live-eval { font: 800 15px/1 ui-monospace, "SF Mono", Menlo, monospace; padding: 6px 9px; border-radius: 7px; background: #3a3835; min-width: 54px; text-align: center; }
+.live-eval.w { background: #f0f0f0; color: #262421; } .live-eval.b { background: #111; color: #f0f0f0; }
+.live-words { font-weight: 700; font-size: 15px; }
+.live-move { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px; border-radius: 10px; background: #26251f; font-size: 14px; line-height: 1.4; }
+.live-move .cls { margin: 1px 0 0; min-width: 24px; height: 24px; border-radius: 12px; font-size: 12px; flex: none; }
+.live-move.cls-blunder { background: #3a2321; } .live-move.cls-mistake { background: #3a2c1e; } .live-move.cls-inaccuracy { background: #37321c; }
+.live-move.cls-brilliant { background: #1c3533; } .live-move.cls-great { background: #1f2c38; } .live-move.cls-best { background: #26321f; } .live-move.cls-tricky { background: #2f2236; }
+.live-line { margin-top: 10px; font-size: 14px; }
+.live-line > span { font-size: 12px; }
+.live-line div { margin-top: 3px; font-weight: 600; line-height: 1.6; }
+.live-line i { font-style: normal; color: var(--muted); font-weight: 400; margin-right: 1px; }
+.livebox #hintRow { margin-top: 10px; }
+#liveRow { margin-top: 10px; }
+.spinner.sm { width: 14px; height: 14px; border-width: 2px; display: inline-block; vertical-align: -2px; margin-right: 4px; }
+
+/* značka hodnocení tahu na desce */
+.clsmark { position: absolute; top: -6%; right: -6%; width: 38%; height: 38%; min-width: 0; padding: 0; margin: 0; border-radius: 50%; z-index: 6;
+  font-size: calc(var(--size) / 8 * .2); box-shadow: 0 2px 6px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85); animation: pop .25s ease-out; pointer-events: none; }
+@keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.mrow .cls { transform: scale(.9); }
+
+/* seznam tahů a ovládání */
+.moves { border: 1px solid var(--line); }
+.mrow { padding: 5px 12px; }
+.controls { gap: 6px; }
+.ibtn { border-radius: 10px; padding: 9px 0 7px; gap: 3px; transition: background .15s, color .15s; }
+.ibtn svg { width: 21px; height: 21px; }
+.ibtn:hover { color: #fff; }
+.ibtn:disabled { opacity: .4; cursor: default; }
+.ibtn .half { font-size: 19px; line-height: 21px; }
+.result-card { border-radius: 16px; animation: pop .2s ease-out; }
+
+/* ---------- mobil: deska nahoře, panel pod ní, záložky dole jako v aplikaci ---------- */
+@media (max-width: 900px) {
+  html, body { height: 100%; overflow: hidden; }
+  body { background: var(--panel); }
+  .app { flex-direction: column; gap: 0; padding: env(safe-area-inset-top) 0 0; height: 100dvh; align-items: stretch; }
+  .play { flex: none; background: var(--bg); padding: 4px 8px 6px; }
+  .board-col { --size: min(calc(100vw - 16px), calc(100dvh - 330px)); margin: 0 auto; }
+  .board-col.has-eval { --size: min(calc(100vw - 30px), calc(100dvh - 330px)); margin-left: max(22px, calc((100vw - var(--size)) / 2)); }
+  .pbar { height: 44px; gap: 8px; }
+  .avatar { width: 32px; height: 32px; font-size: 18px; }
+  .clock { min-width: 86px; height: 34px; font-size: 19px; line-height: 34px; }
+  #evalbar { left: -16px; width: 10px; top: 44px; border-radius: 5px; }
+  .board-wrap { border-radius: 4px; }
+  .side { flex: 1; min-height: 0; width: 100%; max-width: none; border-radius: 0; border: 0; box-shadow: none; }
+  .tabs { order: 2; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .tabs button { font-size: 11px; padding: 6px 2px 4px; }
+  .tabs button.active { background: none; box-shadow: none; }
+  .challenge-bar { order: 1; }
+  .panel { padding: 12px 12px 16px; }
+  .statusbox { padding: 10px 12px; }
+  #status { font-size: 16px; } #hint { font-size: 13px; }
+  .livebox { padding: 10px 12px; }
+  .live-line div { white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  /* tahy v jednom řádku, který se posouvá */
+  .moves { flex: none; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; white-space: nowrap; margin-top: 8px; padding: 2px; scrollbar-width: none; }
+  .mrow { display: flex; gap: 6px; padding: 6px 8px; background: none !important; flex: none; }
+  .moves .empty { padding: 8px; }
+  .controls { position: sticky; bottom: -16px; background: var(--panel); padding: 8px 0; margin-top: 6px; }
+  .btn.big { padding: 13px; font-size: 18px; }
+}
+@media (max-width: 900px) {
+  body[data-tab=camera] .play, body[data-tab=players] .play, body[data-tab=account] .play { display: none; }
+}
+@media (max-width: 900px) and (max-height: 700px) {
+  .board-col { --size: min(calc(100vw - 16px), calc(100dvh - 280px)); }
+}

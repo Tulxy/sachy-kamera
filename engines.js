@@ -111,12 +111,15 @@ class StockfishEngine {
     const run = async () => {
       await this.init();
       const pv = { 1: { cp: 0, mate: null }, 2: null };
+      let pvLine = [];
       const onInfo = l => {
         const m = l.match(/ score (cp|mate) (-?\d+)/);
         if (!l.startsWith('info') || !m || / (upper|lower)bound/.test(l)) return;
         const k = +(l.match(/ multipv (\d+)/)?.[1] || 1);
         if (k > 2) return;
         pv[k] = m[1] === 'cp' ? { cp: +m[2], mate: null } : { cp: 0, mate: +m[2] };
+        const pvm = l.match(/ pv (.+)$/);
+        if (k === 1 && pvm) pvLine = pvm[1].trim().split(/\s+/).slice(0, 12);
       };
       this.listeners.push(onInfo);
       this.send('setoption name Skill Level value 20');
@@ -127,7 +130,7 @@ class StockfishEngine {
       this.listeners.splice(this.listeners.indexOf(onInfo), 1);
       this.send('setoption name MultiPV value 1');
       const best = line.split(' ')[1];
-      return { ...pv[1], second: pv[2], best: best && best !== '(none)' ? best : null };
+      return { ...pv[1], second: pv[2], best: best && best !== '(none)' ? best : null, line: pvLine };
     };
     const p = this.queue.then(run);
     this.queue = p.catch(() => {});

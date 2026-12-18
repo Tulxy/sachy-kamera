@@ -37,7 +37,7 @@ const PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const DEFAULTS = {
   theme: 'green', pieces: 'cburnett', coords: true, dots: true, sound: true, voice: true,
   engine: 'builtin', levels: { builtin: 1, stockfish: 3, human: 0, online: 0 }, color: 'w', time: '10+0',
-  mode: 'physical', threshold: 20, auto: false, hint: false, rated: true,
+  mode: 'physical', threshold: 20, auto: false, hint: false, rated: true, live: true,
 };
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('sachy.settings') || '{}'));
 // uložené nastavení ze starší verze nemusí znát úrovně nových soupeřů
@@ -214,8 +214,28 @@ function render() {
       setPieceLook(pe, p);
     } else if (pe) pe.remove();
   }
+  animateLast();
+  placeMark();
   drawArrow();
   renderBars();
+}
+// plynulý posun figurky při tahu (ne při tažení myší, to už je na místě)
+let animKey = '';
+function animateLast() {
+  const m = G.lastMove, key = m ? m.from + m.to + G.chess.fen() : '';
+  if (key === animKey) return;
+  animKey = key;
+  if (!m || G.noAnim || !sqEls[m.from] || !sqEls[m.to]) { G.noAnim = false; return; }
+  const pe = sqEls[m.to].querySelector('.piece');
+  if (!pe) return;
+  const a = sqEls[m.from].getBoundingClientRect(), b = sqEls[m.to].getBoundingClientRect();
+  pe.style.transition = 'none';
+  pe.style.transform = `translate(${a.left - b.left}px, ${a.top - b.top}px)`;
+  pe.style.zIndex = 3;
+  void pe.offsetWidth;                     // vynutí výchozí polohu, pak animace na místo
+  pe.style.transition = 'transform .18s ease-out';
+  pe.style.transform = '';
+  setTimeout(() => { pe.style.zIndex = ''; pe.style.transition = ''; }, 220);
 }
 
 function drawArrow() {
@@ -314,7 +334,7 @@ boardEl.addEventListener('pointerup', e => {
   d.ghost.remove();
   d.pe.classList.remove('ghost-src');
   const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
-  if (t && t.dataset.sq !== d.from) { if (!tryMove(d.from, t.dataset.sq)) { G.selected = null; render(); } return; }
+  if (t && t.dataset.sq !== d.from) { G.noAnim = true; if (!tryMove(d.from, t.dataset.sq)) { G.noAnim = false; G.selected = null; render(); } return; }
   if (!d.moved && d.wasSelected) { G.selected = null; render(); }
 });
 boardEl.addEventListener('pointercancel', () => {
@@ -342,11 +362,13 @@ function setPhase(p) {
   b.innerHTML = p === 'execute' ? `Tah ${G.engine === 'online' ? 'soupeře' : 'počítače'} proveden <kbd>mezerník</kbd>`
     : G.engine === 'human' ? 'Tah zahrán <kbd>mezerník</kbd>' : 'Zahrál jsem <kbd>mezerník</kbd>';
   $('reviewBtn').disabled = !(p === 'over' || (G.engine === 'human' && p === 'player'));
-  $('hintRow').hidden = G.engine !== 'human';
+  $('hintRow').hidden = !(liveOn() && inGame());
+  $('liveRow').hidden = G.engine === 'online' || !inGame();
+  $('optLive2').checked = cfg.live !== false;
   $('undo').hidden = G.engine === 'online';
   $('drawBtn').hidden = !(G.engine === 'online' && inGame());
   if (G.engine !== 'online' || !inGame()) $('onlineBar').hidden = true;
-  showEvalBar(p === 'review' || (G.engine === 'human' && inGame()));
+  liveAnalysis();
   renderChallengeBar();
 }
 function showLive(on) {
@@ -396,8 +418,7 @@ function toPlayer() {
     setStatus(who, vision.ready()
       ? 'Zahraj tah na šachovnici a zmáčkni mezerník.'
       : 'Kamera není nastavená – nastav ji v záložce Kamera, nebo táhni myší.');
-  } else setStatus(who, 'Táhni figurkou myší nebo klikni odkud → kam.');
-  liveEval();
+  } else setStatus(who, matchMedia('(pointer: coarse)').matches ? 'Táhni figurkou prstem, nebo klepni odkud → kam.' : 'Táhni figurkou myší, nebo klikni odkud → kam.');
 }
 
 function playerMove(m, snap) {
@@ -448,6 +469,7 @@ function commitEngineMove(mv, snap) {
   G.lastMove = G.chess.move(moveObj(mv));
   G.pending = null;
   moveSound(G.lastMove);
+  navigator.vibrate?.(25);                      // na telefonu jemné zavibrování po tahu soupeře
   if (G.mode === 'physical') vision.setReference(snap);
   render(); renderMoves();
   if (checkEnd()) return;
@@ -561,16 +583,27 @@ function showCandidates(title, items) {
 function clearCandidates() { $('candidates').innerHTML = ''; }
 
 function renderMoves() {
+  drawMoveList();
+  liveAnalysis();
+}
+function drawMoveList() {
   const h = G.chess.history();
   const el = $('moves');
   if (!h.length) { el.innerHTML = '<div class="empty">Zatím žádné tahy</div>'; return; }
+  const useLA = liveVisible() && LA.moves.length === h.length;
+  const badge = j => {
+    if (!useLA || !LA.evals[j] || !LA.evals[j + 1]) return '';
+    const r = classify(j + 1, LA);
+    return r && !['excellent', 'good'].includes(r.cls) ? `<span class="cls ${r.cls}">${CLS[r.cls][0]}</span>` : '';
+  };
   let html = '';
   for (let i = 0; i < h.length; i += 2) {
     const cur = j => (j === h.length - 1 ? ' class="cur"' : '');
-    html += `<div class="mrow"><div class="n">${i / 2 + 1}.</div><span${cur(i)}>${czSan(h[i])}</span><span${cur(i + 1)}>${h[i + 1] ? czSan(h[i + 1]) : ''}</span></div>`;
+    html += `<div class="mrow"><div class="n">${i / 2 + 1}.</div><span${cur(i)}>${czSan(h[i])}${badge(i)}</span><span${cur(i + 1)}>${h[i + 1] ? czSan(h[i + 1]) + badge(i + 1) : ''}</span></div>`;
   }
   el.innerHTML = html;
   el.scrollTop = el.scrollHeight;
+  el.scrollLeft = el.scrollWidth;
 }
 
 function toSetup() {
@@ -579,7 +612,7 @@ function toSetup() {
   $('onlineBar').hidden = true;
   if (RV.active) { RV.active = false; RV.tok++; G.chess = RV.game; }
   if (inGame()) G.reqId++;
-  liveTok++;
+  LA.tok++;
   G.arrows = [];
   clockStop(false);
   G.pending = null;
@@ -687,6 +720,7 @@ function activeTab() { return document.querySelector('.tabs button.active').data
 function showTab(tab) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   document.querySelectorAll('.panel').forEach(p => { p.hidden = p.dataset.panel !== tab; });
+  document.body.dataset.tab = tab;            // na mobilu se deska ukazuje jen u Hry a Vzhledu
   placeVideo();
 }
 // video se během hry ukazuje zmenšené v panelu Hra
@@ -783,8 +817,13 @@ const fmtEval = e => e.label || (e.mate != null ? 'M' + Math.abs(e.mate) : (e.cp
 const uciArrow = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), color: 'rgba(129,182,76,.85)' });
 
 // Hodnocení pozice z pohledu bílého + nejlepší tah. Výsledky se pamatují (rozbor pak nemusí počítat znovu).
-async function evalFen(fen) {
-  if (evalCache.has(fen)) return evalCache.get(fen);
+const evalPending = new Map();
+function evalFen(fen) {
+  if (evalCache.has(fen)) return Promise.resolve(evalCache.get(fen));
+  if (!evalPending.has(fen)) evalPending.set(fen, evalFenRun(fen).finally(() => evalPending.delete(fen)));
+  return evalPending.get(fen);
+}
+async function evalFenRun(fen) {
   const g = new Chess(fen);
   let e;
   if (g.isCheckmate()) e = { cp: g.turn() === 'w' ? -MATE_CP : MATE_CP, mate: null, best: null, label: '#' };
@@ -793,13 +832,13 @@ async function evalFen(fen) {
     const r = await getEngine('analysis').analyze(fen);
     const s = g.turn() === 'w' ? 1 : -1;
     const flip = x => (x ? { cp: s * x.cp, mate: x.mate == null ? null : s * x.mate } : null);
-    e = { ...flip(r), best: r.best, second: flip(r.second) };
+    e = { ...flip(r), best: r.best, second: flip(r.second), line: r.line || [] };
   }
   evalCache.set(fen, e);
   return e;
 }
 
-function showEvalBar(on) { $('evalbar').hidden = !on; }
+function showEvalBar(on) { $('evalbar').hidden = !on; document.querySelector('.board-col').classList.toggle('has-eval', on); }
 function renderEvalBar(e) {
   if (!e) return;
   const v = evCp(e), atBottom = (v >= 0) === (G.orient === 'w');
@@ -811,19 +850,86 @@ function renderEvalBar(e) {
   t.style.color = v >= 0 ? '#403d39' : '#f0f0f0';
 }
 
-// Hra dvou hráčů: po každém tahu ohodnotí pozici (a případně ukáže nejlepší tah)
-let liveTok = 0;
-function liveEval() {
-  if (G.engine !== 'human' || G.phase !== 'player') return;
-  const id = ++liveTok, fen = G.chess.fen();
-  evalFen(fen).then(e => {
-    if (id !== liveTok || G.phase !== 'player' || G.chess.fen() !== fen) return;
-    renderEvalBar(e);
-    G.arrows = cfg.hint && e.best ? [uciArrow(e.best)] : [];
-    drawArrow();
-  }).catch(() => {
-    if (id === liveTok) setStatus('Hodnocení není k dispozici', 'Stockfish se nepodařilo načíst – napoprvé je potřeba internet.', true);
-  });
+// ---------------------------------------------------------------- živá analýza během hry
+// Po každém tahu ohodnotí pozici, řekne jak dobrý byl tah a ukáže nejlepší pokračování.
+// V online partiích je vypnutá (byla by to nápověda proti živému soupeři).
+const LA = { tok: 0, fens: [], moves: [], evals: [] };
+const liveOn = () => cfg.live !== false && G.engine !== 'online';
+const liveVisible = () => liveOn() && !RV.active && (inGame() || G.phase === 'over');
+function uciToSan(fen, u) {
+  try { const mv = { from: u.slice(0, 2), to: u.slice(2, 4) }; if (u[4]) mv.promotion = u[4]; return new Chess(fen).move(mv); } catch { return null; }
+}
+function sanLine(fen, line, max = 8) {
+  const c = new Chess(fen), out = [];
+  let n = +fen.split(' ')[5], first = true;
+  for (const u of line.slice(0, max)) {
+    const m = uciToSan(c.fen(), u);
+    if (!m) break;
+    if (m.color === 'w') out.push(`<i>${n}.</i>`); else if (first) out.push(`<i>${n}…</i>`);
+    out.push(czSan(m.san));
+    c.move(m.san); first = false;
+    if (m.color === 'b') n++;
+  }
+  return out.join(' ');
+}
+function evalWords(e) {
+  if (e.label === '#') return 'Šach mat';
+  if (e.label === '½') return 'Remíza';
+  if (e.mate != null) return `${e.mate > 0 ? 'Bílý' : 'Černý'} dává mat v ${Math.abs(e.mate)} ${Math.abs(e.mate) === 1 ? 'tahu' : 'tazích'}`;
+  const a = Math.abs(e.cp), who = e.cp > 0 ? 'Bílý' : 'Černý';
+  return a < 35 ? 'Vyrovnaná pozice' : a < 100 ? `${who} má mírnou výhodu` : a < 250 ? `${who} má výhodu` : `${who} má rozhodující výhodu`;
+}
+function liveAnalysis() {
+  const on = liveVisible();
+  $('liveBox').hidden = !on;
+  showEvalBar(G.phase === 'review' || on);
+  if (!on) { G.mark = null; return; }
+  const c = new Chess(), fens = [c.fen()], moves = [];
+  for (const m of G.chess.history({ verbose: true })) { moves.push(c.move(m.san)); fens.push(c.fen()); }
+  Object.assign(LA, { fens, moves, evals: fens.map(f => evalCache.get(f) || null) });
+  renderLive();
+  const tok = ++LA.tok, n = fens.length - 1;
+  (async () => {
+    for (const i of [n, n - 1]) {
+      if (i < 0 || LA.evals[i]) continue;
+      try { LA.evals[i] = await evalFen(fens[i]); }
+      catch { if (tok === LA.tok) $('liveBody').innerHTML = '<span class="muted">Analýza není k dispozici – Stockfish se nepodařilo načíst (napoprvé je potřeba internet).</span>'; return; }
+      if (tok !== LA.tok) return;
+      renderLive();
+    }
+  })();
+}
+function renderLive() {
+  const n = LA.fens.length - 1, e = LA.evals[n];
+  if (e) renderEvalBar(e);
+  $('liveEval').textContent = e ? fmtEval(e) : '…';
+  $('liveEval').className = 'live-eval ' + (!e ? '' : evCp(e) >= 0 ? 'w' : 'b');
+  let html = `<div class="live-words">${e ? evalWords(e) : '<span class="spinner sm"></span> Počítám…'}</div>`;
+  G.mark = null;
+  if (n > 0) {
+    const m = LA.moves[n - 1], r = LA.evals[n - 1] && e ? classify(n, LA) : null;
+    const who = G.engine === 'human' ? (m.color === 'w' ? 'Bílý' : 'Černý') : m.color === G.player ? 'Tvůj tah' : 'Soupeř';
+    if (r) {
+      G.mark = { fen: LA.fens[n], sq: m.to, cls: r.cls };
+      const prev = LA.evals[n - 1], played = m.from + m.to + (m.promotion || '');
+      const better = prev.best && played !== prev.best && !['best', 'brilliant', 'great'].includes(r.cls) ? uciToSan(LA.fens[n - 1], prev.best) : null;
+      html += `<div class="live-move cls-${r.cls}"><span class="cls ${r.cls}">${CLS[r.cls][0]}</span><div><b>${who}: ${czSan(m.san)}</b> – ${CLS[r.cls][1].toLowerCase()}`
+        + (CLS_INFO[r.cls] ? `<br><span class="muted">${CLS_INFO[r.cls]}${r.cls === 'tricky' ? '.' : ''}</span>` : '')
+        + (better ? `<br><span class="muted">Lepší bylo <b>${czSan(better.san)}</b></span>` : '') + '</div></div>';
+    } else html += `<div class="live-move"><span class="spinner sm"></span><div><b>${who}: ${czSan(m.san)}</b> – hodnotím…</div></div>`;
+  }
+  if (e?.line?.length) html += `<div class="live-line"><span class="muted">Nejlepší pokračování</span><div>${sanLine(LA.fens[n], e.line)}</div></div>`;
+  $('liveBody').innerHTML = html;
+  placeMark();
+  drawMoveList();
+  if (G.phase === 'player' && liveOn()) { G.arrows = cfg.hint && e?.best ? [uciArrow(e.best)] : []; drawArrow(); }
+}
+// značka hodnocení tahu na poli, kam se táhlo (jako na chess.com)
+function placeMark() {
+  boardEl.querySelectorAll('.clsmark').forEach(x => x.remove());
+  const k = G.mark;
+  if (!k || k.fen !== G.chess.fen() || !sqEls[k.sq] || ['excellent', 'good'].includes(k.cls)) return;
+  sqEls[k.sq].insertAdjacentHTML('beforeend', `<span class="clsmark cls ${k.cls}">${CLS[k.cls][0]}</span>`);
 }
 
 const CLS = {
@@ -857,26 +963,26 @@ function isSacrifice(fen, m) {
 const RV = { saved: null, acc: { w: null, b: null }, active: false, fens: [], moves: [], evals: [], idx: 0, tok: 0, game: null, prevPhase: null, lastMove: null };
 
 // Hodnocení tahu podle toho, o kolik klesla šance hráče na výhru (stejně jako lichess)
-function classify(i) {
-  const a = RV.evals[i - 1], b = RV.evals[i];
+function classify(i, S = RV) {
+  const a = S.evals[i - 1], b = S.evals[i];
   if (!a || !b) return null;
-  const m = RV.moves[i - 1], c = m.color, o = opp(c);
+  const m = S.moves[i - 1], c = m.color, o = opp(c);
   const before = pctFor(a, c), after = pctFor(b, c);
   const loss = Math.max(0, before - after);
   const uci = m.from + m.to + (m.promotion || '');
   let cls = uci === a.best ? 'best' : loss < 4 ? 'excellent' : loss < 10 ? 'good'
     : loss < 20 ? 'inaccuracy' : loss < 30 ? 'mistake' : 'blunder';
-  const prev = RV.moves[i - 2];
+  const prev = S.moves[i - 2];
   const recapture = m.captured && prev?.captured && prev.to === m.to;
-  const choices = new Chess(RV.fens[i - 1]).moves().length;
+  const choices = new Chess(S.fens[i - 1]).moves().length;
   const nearBest = uci === a.best || loss < 3;
-  if (nearBest && before < 95 && after > 40 && isSacrifice(RV.fens[i - 1], m)) cls = 'brilliant';
+  if (nearBest && before < 95 && after > 40 && isSacrifice(S.fens[i - 1], m)) cls = 'brilliant';
   else if (uci === a.best && a.second && before - pctFor(a.second, c) >= 15 && after > 30 && !recapture && choices > 2
     && !m.san.includes('#')) cls = 'great';
   else if (loss < 5 && after >= 30 && choices > 1 && b.best && b.second) {
     // past: soupeř drží pozici jen jediným tahem (a není to jen obyčejné vzetí zpět)
     const oBest = pctFor(b, o), oSecond = pctFor(b.second, o);
-    const replies = new Chess(RV.fens[i]).moves().length;
+    const replies = new Chess(S.fens[i]).moves().length;
     if (oBest >= 30 && oBest - oSecond >= 20 && b.best.slice(2, 4) !== m.to && replies > 2) cls = 'tricky';
   }
   const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
@@ -887,7 +993,7 @@ function startReview() {
   if (RV.active || !G.chess.history().length) return;
   RV.prevPhase = G.phase; RV.game = G.chess; RV.lastMove = G.lastMove;
   RV.saved = G.phase === 'over' && G.saved ? G.saved.catch(() => null) : Promise.resolve(null);
-  G.reqId++; liveTok++;
+  G.reqId++; LA.tok++;
   clockStop(false);
   G.pending = null; G.selected = null;
   clearCandidates();
@@ -985,6 +1091,8 @@ function rvGo(i) {
   const played = k ? RV.moves[k - 1].from + RV.moves[k - 1].to + (RV.moves[k - 1].promotion || '') : '';
   const notBest = r && prev?.best && played !== prev.best;
   G.arrows = notBest ? [uciArrow(prev.best)] : [];
+  G.mark = r ? { fen: RV.fens[k], sq: RV.moves[k - 1].to, cls: r.cls } : null;
+  G.noAnim = true;
   render();
   renderEvalBar(e);
   let html = '<b>Výchozí pozice</b>';
@@ -1052,8 +1160,12 @@ document.addEventListener('keydown', e => {
 $('optHint').checked = cfg.hint;
 $('optHint').onchange = e => {
   cfg.hint = e.target.checked; save();
-  if (G.phase === 'player') { G.arrows = []; drawArrow(); liveEval(); }
+  if (G.phase === 'player') { G.arrows = []; drawArrow(); renderLive(); }
 };
+const setLive = v => { cfg.live = v; save(); $('optLive').checked = v; $('optLive2').checked = v; setPhase(G.phase); };
+$('optLive').checked = cfg.live !== false;
+$('optLive').onchange = e => setLive(e.target.checked);
+$('optLive2').onchange = e => setLive(e.target.checked);
 
 // ================================================================ účet, historie partií a statistiky
 const HIST = { games: [], stale: true, loading: false };

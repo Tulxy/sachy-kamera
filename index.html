@@ -6,13 +6,17 @@
 <meta name="theme-color" content="#262421">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Šachy">
 <title>Šachy s kamerou</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-tab="game">
 <div class="app">
   <!-- ============ DESKA ============ -->
   <section class="play">
@@ -52,11 +56,11 @@
   <!-- ============ PANEL ============ -->
   <aside class="side">
     <nav class="tabs">
-      <button data-tab="game" class="active"><span>♟</span>Hra</button>
-      <button data-tab="camera"><span>◉</span>Kamera</button>
-      <button data-tab="look"><span>◐</span>Vzhled</button>
-      <button data-tab="players"><span>♛</span>Hráči<i class="badge" id="playersBadge" hidden></i></button>
-      <button data-tab="account"><span>☺</span><b id="tabAccount">Účet</b></button>
+      <button data-tab="game" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21h6M8 18h8l-1-6 2-3-3-1V5h-2V3h-2v2H9v3L6 9l2 3-1 6Z"/></svg><span class="tl">Hra</span></button>
+      <button data-tab="camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="tl">Kamera</span></button>
+      <button data-tab="look"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg><span class="tl">Vzhled</span></button>
+      <button data-tab="players"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg><span class="tl">Hráči</span><i class="badge" id="playersBadge" hidden></i></button>
+      <button data-tab="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg><span class="tl"><b id="tabAccount">Účet</b></span></button>
     </nav>
     <div id="challengeBar" class="challenge-bar" hidden></div>
 
@@ -92,6 +96,8 @@
           <button data-mode="screen">Jen obrazovka</button>
         </div>
         <p class="muted small" id="modeHint"></p>
+
+        <label class="toggle card-toggle"><input type="checkbox" id="optLive"><span></span><div><b>Analýza během hry</b><small>Po každém tahu ukáže, jak dobrý byl (★ !! ?!), kdo je ve výhodě a nejlepší pokračování. V online partiích je vypnutá.</small></div></label>
 
         <button class="btn green big" id="play">Hrát</button>
 
@@ -135,17 +141,22 @@
           <button class="btn green big" id="confirm" hidden>Zahrál jsem <kbd>mezerník</kbd></button>
           <div id="candidates"></div>
           <div id="onlineBar" hidden></div>
-          <label class="toggle" id="hintRow" hidden><input type="checkbox" id="optHint"><span></span>Ukazovat nejlepší tah</label>
         </div>
+        <div id="liveBox" class="livebox" hidden>
+          <div class="live-head"><span class="live-title">Analýza</span><span class="live-eval" id="liveEval">…</span></div>
+          <div id="liveBody"></div>
+          <label class="toggle" id="hintRow" hidden><input type="checkbox" id="optHint"><span></span>Ukazovat šipkou nejlepší tah</label>
+        </div>
+        <label class="toggle" id="liveRow" hidden><input type="checkbox" id="optLive2"><span></span>Analýza během hry</label>
         <div id="miniCam" class="minicam"></div>
         <div class="moves" id="moves"></div>
         <div class="controls">
-          <button class="ibtn" id="undo" title="Vrátit tah">⟲<span>Zpět</span></button>
-          <button class="ibtn" id="flip" title="Otočit desku">⇅<span>Otočit</span></button>
-          <button class="ibtn" id="resign" title="Vzdát">⚑<span>Vzdát</span></button>
-          <button class="ibtn" id="drawBtn" title="Nabídnout remízu" hidden>½<span>Remíza</span></button>
-          <button class="ibtn" id="reviewBtn" title="Rozbor partie">◔<span>Rozbor</span></button>
-          <button class="ibtn" id="newBtn" title="Nová hra">＋<span>Nová</span></button>
+          <button class="ibtn" id="undo" title="Vrátit tah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Zpět</span></button>
+          <button class="ibtn" id="flip" title="Otočit desku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg><span>Otočit</span></button>
+          <button class="ibtn" id="resign" title="Vzdát"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Vzdát</span></button>
+          <button class="ibtn" id="drawBtn" title="Nabídnout remízu" hidden><b class="half">½</b><span>Remíza</span></button>
+          <button class="ibtn" id="reviewBtn" title="Rozbor partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg><span>Rozbor</span></button>
+          <button class="ibtn" id="newBtn" title="Nová hra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nová</span></button>
         </div>
       </div>
 
