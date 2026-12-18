@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262421">
+<title>Šachy s kamerou</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <!-- ============ DESKA ============ -->
+  <section class="play">
+    <div class="board-col">
+      <div class="pbar" id="barTop">
+        <div class="avatar" id="avTop"></div>
+        <div class="pinfo"><div class="pname" id="nameTop">Počítač</div><div class="caps" id="capsTop"></div></div>
+        <div class="clock" id="clockTop">–</div>
+      </div>
+
+      <div class="board-wrap">
+        <div id="board"></div>
+        <svg id="arrows" viewBox="0 0 800 800" preserveAspectRatio="none"></svg>
+        <div id="result" class="result" hidden>
+          <div class="result-card">
+            <div class="result-title" id="resultTitle"></div>
+            <div class="result-sub" id="resultSub"></div>
+            <button class="btn green" id="resultNew">Nová hra</button>
+            <button class="btn subtle" id="resultClose">Zobrazit desku</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pbar" id="barBottom">
+        <div class="avatar" id="avBottom"></div>
+        <div class="pinfo"><div class="pname" id="nameBottom">Ty</div><div class="caps" id="capsBottom"></div></div>
+        <div class="clock" id="clockBottom">–</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PANEL ============ -->
+  <aside class="side">
+    <nav class="tabs">
+      <button data-tab="game" class="active"><span>♟</span>Hra</button>
+      <button data-tab="camera"><span>◉</span>Kamera</button>
+      <button data-tab="look"><span>◐</span>Vzhled</button>
+    </nav>
+
+    <!-- HRA -->
+    <div class="panel" data-panel="game">
+      <!-- nastavení nové hry -->
+      <div id="setup">
+        <h3>Soupeř</h3>
+        <div class="seg" id="engineSeg">
+          <button data-engine="builtin">Vestavěný</button>
+          <button data-engine="stockfish">Stockfish</button>
+        </div>
+        <div class="level">
+          <div class="level-head"><span id="levelName">Lehký</span><span class="muted" id="levelElo"></span></div>
+          <input type="range" id="level" min="0" max="3" step="1">
+        </div>
+
+        <h3>Hraju za</h3>
+        <div class="seg colors" id="colorSeg">
+          <button data-color="w" title="Bílé"><span class="ck w"></span></button>
+          <button data-color="random" title="Náhodně">?</button>
+          <button data-color="b" title="Černé"><span class="ck b"></span></button>
+        </div>
+
+        <h3>Čas</h3>
+        <div class="chips" id="timeChips"></div>
+
+        <h3>Režim</h3>
+        <div class="seg" id="modeSeg">
+          <button data-mode="physical">Skutečná šachovnice</button>
+          <button data-mode="screen">Jen obrazovka</button>
+        </div>
+        <p class="muted small" id="modeHint"></p>
+
+        <button class="btn green big" id="play">Hrát</button>
+      </div>
+
+      <!-- probíhající hra -->
+      <div id="live" hidden>
+        <div class="statusbox">
+          <div id="status">—</div>
+          <div id="hint" class="muted"></div>
+          <button class="btn green big" id="confirm" hidden>Zahrál jsem <kbd>mezerník</kbd></button>
+          <div id="candidates"></div>
+        </div>
+        <div id="miniCam" class="minicam"></div>
+        <div class="moves" id="moves"></div>
+        <div class="controls">
+          <button class="ibtn" id="undo" title="Vrátit tah">⟲<span>Zpět</span></button>
+          <button class="ibtn" id="flip" title="Otočit desku">⇅<span>Otočit</span></button>
+          <button class="ibtn" id="resign" title="Vzdát">⚑<span>Vzdát</span></button>
+          <button class="ibtn" id="newBtn" title="Nová hra">＋<span>Nová</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KAMERA -->
+    <div class="panel" data-panel="camera" hidden>
+      <div id="camSlot">
+        <div id="videoWrap">
+          <div id="placeholder">Kamera je vypnutá</div>
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn green" id="startCam">Zapnout kameru</button>
+        <select id="cameraSelect"><option value="">Výchozí kamera</option></select>
+      </div>
+      <div class="row">
+        <button class="btn" id="calibrate">Kalibrovat šachovnici</button>
+        <button class="btn" id="recapture" title="Uloží aktuální obraz jako výchozí stav">Přenačíst pozici</button>
+      </div>
+      <label class="field">Citlivost <input type="range" id="threshold" min="6" max="60"><span id="thresholdVal"></span></label>
+      <label class="toggle"><input type="checkbox" id="auto"><span></span>Rozpoznat tah automaticky (bez mezerníku)</label>
+      <div id="camMsg" class="muted small"></div>
+      <details class="help">
+        <summary>Jak připojit telefon a zkalibrovat</summary>
+        <ol>
+          <li><b>iPhone + Mac:</b> kamera „iPhone“ se v seznamu objeví sama (Continuity Camera). <b>Android:</b> DroidCam nebo Camo.</li>
+          <li>Telefon upevni co nejvíc <b>kolmo nad desku</b> a během hry s ním nehýbej.</li>
+          <li>Postav výchozí pozici, dej <b>Kalibrovat</b> a klikni na vnější rohy <b>a1 → h1 → h8 → a8</b> (a1 = levý roh u bílého).</li>
+          <li>Po svém tahu zmáčkni <b>mezerník</b>. Tah počítače ti aplikace řekne a ukáže šipkou – proveď ho a zmáčkni mezerník znovu.</li>
+        </ol>
+      </details>
+    </div>
+
+    <!-- VZHLED -->
+    <div class="panel" data-panel="look" hidden>
+      <h3>Šachovnice</h3>
+      <div class="swatches" id="themeList"></div>
+      <h3>Figurky</h3>
+      <div class="pieces" id="pieceList"></div>
+      <h3>Možnosti</h3>
+      <label class="toggle"><input type="checkbox" id="optCoords"><span></span>Souřadnice</label>
+      <label class="toggle"><input type="checkbox" id="optDots"><span></span>Ukazovat možné tahy</label>
+      <label class="toggle"><input type="checkbox" id="optSound"><span></span>Zvuky</label>
+      <label class="toggle"><input type="checkbox" id="optVoice"><span></span>Hlasové hlášení tahů počítače</label>
+    </div>
+  </aside>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
