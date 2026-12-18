@@ -16,7 +16,53 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-tab="game">
+<body data-tab="game" data-view="home">
+<nav class="appnav" id="appnav">
+  <a class="brand" href="#/"><span class="logo">♞</span><b>Šachy</b></a>
+  <button data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z"/></svg><span>Domů</span></button>
+  <button data-view="play"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16" opacity=".5"/><path d="M8 8h0M16 16h0" stroke-width="3"/></svg><span>Hrát</span></button>
+  <button data-view="ladder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Žebříčky</span></button>
+  <button data-view="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg><span id="tabAccount">Profil</span><i class="badge" id="playersBadge" hidden></i></button>
+</nav>
+<div id="challengeBar" class="challenge-bar" hidden></div>
+<main class="views">
+<section class="view" data-view="home" hidden>
+  <div class="page">
+    <div class="home-head">
+      <div><h1 id="homeHello">Ahoj!</h1><p class="muted" id="homeSub">Co si dnes zahraješ?</p></div>
+      <div class="streak" id="homeStreak" hidden><span class="fire">🔥</span><b></b><small>dní v řadě</small></div>
+    </div>
+    <div id="homeChallenges"></div>
+    <div class="home-grid">
+      <div class="card play-card">
+        <h2>Hrát online</h2>
+        <div class="chips quick" id="quickTimes"></div>
+        <button class="btn green big" id="quickPlay">Začít partii</button>
+        <p class="muted small center" id="quickHint">Najde ti soupeře se stejným tempem. Hodnocená partie.</p>
+        <div class="menu">
+          <button class="mbtn" data-start="friend"><span class="mi">🤝</span><span><b>Hrát s přítelem</b><small>Pozvánka odkazem nebo výzva příteli</small></span></button>
+          <button class="mbtn" data-start="bot"><span class="mi">🤖</span><span><b>Hrát s počítačem</b><small>Od začátečníka po Stockfish</small></span></button>
+          <button class="mbtn" data-start="coach"><span class="mi">🧑‍🏫</span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
+          <button class="mbtn" data-start="human"><span class="mi">👥</span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
+          <button class="mbtn" data-start="board"><span class="mi">📷</span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
+          <button class="mbtn" data-start="pgn"><span class="mi">📄</span><span><b>Rozebrat partii</b><small>Vlož PGN z chess.com nebo lichess</small></span></button>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <div class="card-head"><h2>Moje ratingy</h2><a href="#/zebricky">Žebříčky ›</a></div>
+          <div id="homeRatings" class="rating-cards"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Poslední partie</h2><a href="#/profil/partie">Všechny ›</a></div>
+          <div id="homeGames" class="history"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="view" data-view="play" hidden>
 <div class="app">
   <!-- ============ DESKA ============ -->
   <section class="play">
@@ -59,8 +105,6 @@
       <button data-tab="game" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21h6M8 18h8l-1-6 2-3-3-1V5h-2V3h-2v2H9v3L6 9l2 3-1 6Z"/></svg><span class="tl">Hra</span></button>
       <button data-tab="camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="tl">Kamera</span></button>
       <button data-tab="look"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg><span class="tl">Vzhled</span></button>
-      <button data-tab="players"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg><span class="tl">Hráči</span><i class="badge" id="playersBadge" hidden></i></button>
-      <button data-tab="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg><span class="tl"><b id="tabAccount">Účet</b></span></button>
     </nav>
     <div id="challengeBar" class="challenge-bar" hidden></div>
 
@@ -98,6 +142,8 @@
         <p class="muted small" id="modeHint"></p>
 
         <label class="toggle card-toggle"><input type="checkbox" id="optLive"><span></span><div><b>Analýza během hry</b><small>Po každém tahu ukáže, jak dobrý byl (★ !! ?!), kdo je ve výhodě a nejlepší pokračování. V online partiích je vypnutá.</small></div></label>
+
+        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>🧑‍🏫 Hrát s trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
 
         <button class="btn green big" id="play">Hrát</button>
 
@@ -142,6 +188,12 @@
           <div id="candidates"></div>
           <div id="onlineBar" hidden></div>
         </div>
+        <div id="coachBox" class="coach" hidden>
+          <div class="coach-av">🧑‍🏫</div>
+          <div class="coach-body"><div class="coach-name">Trenér</div><div id="coachText"></div>
+            <div class="coach-btns"><button class="btn subtle" id="coachHint">💡 Nápověda</button><button class="btn subtle" id="coachUndo" hidden>↶ Vzít tah zpět</button></div></div>
+        </div>
+        <div id="reactBox" class="react-box" hidden></div>
         <div id="liveBox" class="livebox" hidden>
           <div class="live-head"><span class="live-title">Analýza</span><span class="live-eval" id="liveEval">…</span></div>
           <div id="liveBody"></div>
@@ -230,61 +282,24 @@
       <label class="toggle"><input type="checkbox" id="optSound"><span></span>Zvuky</label>
       <label class="toggle"><input type="checkbox" id="optVoice"><span></span>Hlasové hlášení tahů počítače</label>
     </div>
-    <!-- HRÁČI -->
-    <div class="panel" data-panel="players" hidden>
-      <div id="plOff">
-        <h3>Hráči</h3>
-        <p class="muted small">Pro rating, přátele a žebříček se přihlas v záložce <b>Účet</b>.</p>
-      </div>
-      <div id="plIn" hidden>
-        <div class="profile-card">
-          <div class="avatar me"></div>
-          <div class="pinfo">
-            <div class="pname"><span id="plName"></span> <button class="link" id="plRename" title="Změnit přezdívku">✎</button></div>
-            <div class="muted small" id="plSub"></div>
-          </div>
-          <div class="rating-big"><b id="plRating">–</b><span>rating</span></div>
-        </div>
-        <form id="renameForm" class="row join" hidden>
-          <input id="renameIn" maxlength="20" placeholder="Nová přezdívka" autocomplete="off" spellcheck="false">
-          <button class="btn green" type="submit">Uložit</button>
-        </form>
-        <div id="plMsg" class="small"></div>
 
-        <div id="challengeList"></div>
 
-        <div class="seg" id="plSeg">
-          <button data-pl="friends" class="on">Přátelé</button>
-          <button data-pl="ladder">Žebříček</button>
-        </div>
+  </aside>
+</div>
+</section>
 
-        <div id="plFriends">
-          <form id="addFriend" class="row join">
-            <input id="friendIn" maxlength="20" placeholder="Přezdívka přítele" autocomplete="off" spellcheck="false">
-            <button class="btn green" type="submit">Přidat</button>
-          </form>
-          <div id="friendMsg" class="small"></div>
-          <div id="friendList" class="plist"></div>
-        </div>
-        <div id="plLadder" hidden>
-          <div class="seg small-seg" id="ladderSeg">
-            <button data-ld="all" class="on">Všichni</button><button data-ld="friends">Přátelé</button>
-          </div>
-          <div id="ladder" class="plist"></div>
-        </div>
-        <p class="muted small">Rating začíná na 1200 a mění se jen v hodnocených online partiích (Elo). Prvních 30 partií se mění rychleji. Partie zrušené do 2. tahu se nepočítají.</p>
-      </div>
-    </div>
-
-    <!-- ÚČET -->
-    <div class="panel" data-panel="account" hidden>
+<section class="view" data-view="profile" hidden>
+  <div class="page">
       <div id="accOff" hidden>
         <h3>Účty</h3>
         <p class="muted small">Účty zatím nejsou nastavené – chybí připojení k databázi Supabase (soubor <code>config.js</code>). Návod je v README.</p>
       </div>
-      <div id="accLoading" class="muted small">Načítám…</div>
 
-      <form id="authForm" class="auth" hidden autocomplete="on">
+      <div id="accLoading" class="muted small">Načítám…</div>
+      <div class="card auth-card" id="authCard">
+        <h1>Přihlášení</h1>
+        <p class="muted small">S účtem se ti ukládají partie, máš rating, přátele a můžeš hrát online.</p>
+        <form id="authForm" class="auth" hidden autocomplete="on">
         <div class="seg" id="authSeg">
           <button type="button" data-auth="in" class="on">Přihlásit</button>
           <button type="button" data-auth="up">Registrovat</button>
@@ -298,24 +313,89 @@
         <button class="btn subtle" id="authForgot" type="button">Zapomenuté heslo</button>
         <p class="muted small">Po přihlášení se každá dohraná partie uloží do historie a počítají se statistiky. Partie vidíš jen ty.</p>
       </form>
-
+      </div>
       <div id="accIn" hidden>
-        <div class="acc-head">
-          <div class="avatar me"></div>
-          <div class="pinfo"><div class="pname" id="accName"></div><div class="muted small" id="accEmail"></div></div>
+        <div class="card profile-head">
+          <div class="big-avatar" id="pAvatar">?</div>
+          <div class="ph-info">
+            <div class="ph-name"><span id="plName"></span><button class="link" id="plRename" title="Změnit přezdívku">✎</button></div>
+            <div class="muted small" id="plSub"></div>
+            <div class="muted small"><span id="accName"></span> · <span id="accEmail"></span></div>
+          </div>
+          <div class="rating-big"><b id="plRating">–</b><span>celkový rating</span></div>
           <button class="btn subtle" id="signOut">Odhlásit</button>
         </div>
-        <h3>Statistiky</h3>
-        <div id="stats"></div>
-        <h3>Historie partií</h3>
-        <div class="seg small-seg" id="histFilter">
-          <button data-hf="all" class="on">Vše</button><button data-hf="online">Online</button><button data-hf="bot">Počítač</button><button data-hf="fav">♥ Oblíbené</button>
+        <form id="renameForm" class="row join" hidden>
+          <input id="renameIn" maxlength="20" placeholder="Nová přezdívka" autocomplete="off" spellcheck="false">
+          <button class="btn green" type="submit">Uložit</button>
+        </form>
+        <div id="plMsg" class="small"></div>
+        <div class="subtabs" id="profTabs">
+          <button data-pt="overview" class="on">Přehled</button><button data-pt="games">Partie</button><button data-pt="stats">Statistiky</button><button data-pt="friends">Přátelé<i class="badge" id="friendsBadge" hidden></i></button>
         </div>
-        <div id="history" class="history"></div>
+        <div data-pp="overview">
+          <div id="profRatings" class="rating-cards"></div>
+          <div class="card"><div class="card-head"><h2 id="graphTitle">Vývoj ratingu</h2></div><div id="ratingGraph" class="graph"></div></div>
+          <div class="card"><div class="card-head"><h2>Poslední partie</h2><a href="#/profil/partie">Všechny ›</a></div><div id="profRecent" class="history"></div></div>
+        </div>
+        <div data-pp="games" hidden>
+          <div class="card">
+            <div class="seg small-seg" id="histFilter">
+              <button data-hf="all" class="on">Vše</button><button data-hf="online">Online</button><button data-hf="bot">Počítač</button><button data-hf="fav">♥ Oblíbené</button>
+            </div>
+            <div id="history" class="history"></div>
+          </div>
+        </div>
+        <div data-pp="stats" hidden>
+          <div class="card"><div class="card-head"><h2>Ratingy podle módu</h2></div><div id="modeStats"></div></div>
+          <div class="card"><div class="card-head"><h2>Všechny partie</h2></div><div id="stats"></div></div>
+        </div>
+        <div data-pp="friends" hidden>
+          <div id="plOff" hidden></div>
+          <div id="plIn">
+            <div id="challengeList"></div>
+            <div class="card">
+              <form id="addFriend" class="row join">
+                <input id="friendIn" maxlength="20" placeholder="Přezdívka přítele" autocomplete="off" spellcheck="false">
+                <button class="btn green" type="submit">Přidat</button>
+              </form>
+              <div id="friendMsg" class="small"></div>
+              <div id="friendList" class="plist"></div>
+            </div>
+          </div>
+        </div>
       </div>
+  </div>
+</section>
+
+<section class="view" data-view="player" hidden>
+  <div class="page">
+    <div class="card profile-head">
+      <div class="big-avatar" id="opAvatar">?</div>
+      <div class="ph-info"><div class="ph-name" id="opName"></div><div class="muted small" id="opSub"></div></div>
+      <div class="rating-big"><b id="opRating">–</b><span>celkový rating</span></div>
+      <div id="opActions" class="ph-actions"></div>
     </div>
-  </aside>
-</div>
+    <div id="opMsg" class="small"></div>
+    <div id="opRatings" class="rating-cards"></div>
+    <div class="card"><div class="card-head"><h2 id="opGraphTitle">Vývoj ratingu</h2></div><div id="opGraph" class="graph"></div></div>
+  </div>
+</section>
+
+<section class="view" data-view="ladder" hidden>
+  <div class="page">
+    <h1>Žebříčky</h1>
+    <div class="seg" id="ladderMode">
+      <button data-lm="overall" class="on">Celkový</button><button data-lm="bullet">Bullet</button><button data-lm="blitz">Blitz</button><button data-lm="rapid">Rapid</button><button data-lm="classical">Klasika</button>
+    </div>
+    <div class="seg small-seg" id="ladderSeg">
+      <button data-ld="all" class="on">Všichni</button><button data-ld="friends">Přátelé</button>
+    </div>
+    <div class="card"><div id="ladder" class="plist"></div></div>
+    <p class="muted small">Každý mód má vlastní rating podle tempa partie (bullet do 3 min, blitz do 10 min, rapid do 60 min, klasika nad 60 min a bez času) a k tomu jeden celkový rating ze všech hodnocených partií. Začíná se na 1200, mění se jen v hodnocených online partiích (Elo).</p>
+  </div>
+</section>
+</main>
 
 <script type="module" src="app.js"></script>
 </body>

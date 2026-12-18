@@ -23,6 +23,25 @@ export const friendRemove = id => rpc('friend_remove', { p_other: id });
 export const leaderboard = () => q(client().from('profiles').select(FIELDS)
   .gt('games', 0).order('rating', { ascending: false }).order('games', { ascending: false }).limit(100));
 
+// rating podle módu (bullet / blitz / rapid / classical) a jeho historie pro graf
+export const MODES = ['bullet', 'blitz', 'rapid', 'classical'];
+export const ratingsOf = userId => q(client().from('ratings').select('mode, rating, peak, games, wins, draws, losses').eq('user_id', userId));
+export const ratingHistory = (userId, mode) => q(client().from('rating_history').select('rating, created_at')
+  .eq('user_id', userId).eq('mode', mode).order('created_at', { ascending: true }).limit(300));
+// žebříček módu: řádky ratings doplněné o přezdívku z profilu
+export async function leaderboardMode(mode, ids = null) {
+  let rq = client().from('ratings').select('user_id, rating, peak, games, wins, draws, losses').eq('mode', mode).gt('games', 0);
+  if (ids) rq = rq.in('user_id', ids);
+  const rows = await q(rq.order('rating', { ascending: false }).limit(100));
+  const names = new Map((await profilesById(rows.map(r => r.user_id))).map(p => [p.id, p.username]));
+  return rows.map(r => ({ ...r, id: r.user_id, username: names.get(r.user_id) || '?' }));
+}
+export async function profileByName(name) {
+  const safe = String(name).replace(/[\\%_]/g, c => '\\' + c);
+  const rows = await q(client().from('profiles').select(FIELDS).ilike('username', safe).limit(1));
+  return rows[0] || null;
+}
+
 export const profilesById = ids => (ids.length ? q(client().from('profiles').select(FIELDS).in('id', ids)) : Promise.resolve([]));
 
 // přátelé: { friends: [profil], incoming: [profil], outgoing: [profil] }

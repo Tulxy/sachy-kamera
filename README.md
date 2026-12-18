@@ -46,6 +46,15 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 
 ## Funkce
 
+- **Stránky jako v aplikaci:** *Domů* (rychlá hra online, menu režimů, tvoje ratingy, poslední partie, série dní),
+  *Hrát* (deska + panel Hra / Kamera / Vzhled), *Žebříčky*, *Profil* (přehled s grafem ratingu, partie,
+  statistiky, přátelé) a profil kteréhokoliv hráče (klik na přezdívku). Na počítači boční menu, na mobilu spodní lišta.
+- **Rychlá hra online:** vyber tempo a *Začít partii* – aplikace najde soupeře, který hledá stejné tempo.
+- **Rating podle módu:** bullet (do 3 min), blitz (do 10), rapid (do 60), klasika (nad 60 a bez času)
+  má každý vlastní rating a k tomu jeden celkový; žebříček pro každý mód i celkový, všichni / přátelé.
+- **Hra s trenérem:** trenér komentuje každý tvůj tah, upozorní, co soupeř hrozí, poradí lepší tah,
+  dá nápovědu (nejdřív jakou figurkou, pak přesný tah) a po chybě nabídne vzít tah zpět.
+- **Emoji reakce** v online partii (👍 👏 😂 😮 🔥 🤝 …) – soupeři se ukážou u jeho jména.
 - Soupeř: vestavěný engine (4 úrovně) nebo **Stockfish** (8 úrovní, ~800–3000 Elo)
 - **Dva hráči:** hrajete spolu na skutečné šachovnici (nebo na obrazovce), aplikace jen zapisuje tahy obou,
   hlídá šachové hodiny a ukazuje hodnocení pozice; volitelně i nejlepší tah
@@ -56,16 +65,16 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 - **Online hra s kamarádem:** Soupeř → **Online** → *Vytvořit pozvánku* a pošli odkaz nebo 6místný kód.
   Funguje i na skutečné šachovnici (tahy soupeře aplikace ohlásí a ukáže šipkou). Hodiny počítá server,
   nabídka remízy, vzdání, zrušení partie na začátku, odveta s prohozenými barvami. Oba hráči potřebují účet.
-- **Rating, přátelé a žebříček** (záložka Hráči): každý hráč začíná na ratingu 1200, hodnocené online partie
+- **Rating, přátelé a žebříček** (Profil → Přátelé, Žebříčky): každý hráč začíná na ratingu 1200, hodnocené online partie
   ho mění podle Elo (výhra +, prohra −; počítá to server, nejde podvrhnout). Přátele přidáš podle přezdívky
   a můžeš je přímo vyzvat – výzva se jim ukáže v aplikaci. Žebříček všech hráčů i jen přátel.
   Historie partií ve stylu chess.com (hráči s ratingem, výsledek, přesnost, oblíbené ♥, filtry).
 - **PGN:** v rozboru tlačítko *PGN* partii stáhne a zkopíruje; v nastavení hry *Rozebrat partii z PGN*
   udělá rozbor libovolné partie (třeba z chess.com nebo lichess)
-- **Účty** (záložka Účet): přihlášení e-mailem a heslem, historie partií s rozborem a statistiky
+- **Účty** (stránka Profil): přihlášení e-mailem a heslem, historie partií s rozborem a statistiky
   (úspěšnost, výhry/remízy/prohry podle soupeře, průměrná přesnost, série výher)
 - Šachové hodiny: bez času, 1, 3, 3+2, 5, 10, 15+10, 30 minut; prohra na čas
-- Vzhled: 8 barev šachovnice, 7 sad figurek, souřadnice, nápověda tahů, zvuky, hlas
+- Vzhled: 34 šachovnic (barevné i dřevo, mramor, kov… z lichess) a 34 sad figurek, souřadnice, nápověda tahů, zvuky, hlas
 - Režimy: **Skutečná šachovnice** (kamera) nebo **Jen obrazovka**
 - Tahání figurek myší i klikání, zápis partie, vrácení tahu, otočení desky, vzdání
 

@@ -10,6 +10,9 @@ const rpc = async (fn, args) => {
 
 export const create = (color, time, name, rated = true, invite = null) =>
   rpc('online_create', { p_color: color, p_time: time, p_name: name, p_rated: rated, p_invite: invite });
+export const seek = (time, name, rated = true) => rpc('online_seek', { p_time: time, p_name: name, p_rated: rated });
+export const react = (id, emoji) => rpc('online_react', { p_id: id, p_emoji: emoji });
+export const EMOJI = ['👍', '👏', '😂', '😮', '😅', '🔥', '🤝', '😢', '🤔', '❤️'];
 export const join = (code, name) => rpc('online_join', { p_code: code, p_name: name });
 export const move = (id, ply, uci, result = null, reason = null) =>
   rpc('online_move', { p_id: id, p_ply: ply, p_uci: uci, p_result: result, p_reason: reason });
@@ -42,6 +45,7 @@ export function errorText(e) {
   if (/out_of_sync/.test(m)) return 'Partie se rozešla se serverem – načítám ji znovu.';
   if (/not_active/.test(m)) return 'Partie už skončila.';
   if (/too_late/.test(m)) return 'Partii už nejde zrušit.';
+  if (/bad_time/.test(m)) return 'Neplatné tempo partie.';
   if (/failed to fetch|network/i.test(m)) return 'Nepodařilo se spojit se serverem.';
   return 'Něco se nepovedlo: ' + m;
 }
