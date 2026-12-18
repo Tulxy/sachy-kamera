@@ -94,7 +94,8 @@ export async function startCamera(deviceId, plain = false) {
     video: deviceId ? { deviceId: { exact: deviceId }, ...size } : size, audio: false,
   });
   video.srcObject = st.stream;
-  await video.play().catch(() => {});
+  // když kamera neposílá snímky, play() se nemusí nikdy dokončit – nečekáme na něj déle než 2 s
+  await Promise.race([video.play().catch(() => {}), new Promise(r => setTimeout(r, 2000))]);
   st.prev = null;
   localStorage.setItem('sachy.camera', st.stream.getVideoTracks()[0]?.getSettings().deviceId || '');
 }
