@@ -50,7 +50,42 @@ function project(H, x, y) {
   const w = H[6] * x + H[7] * y + H[8];
   return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w];
 }
-function setCorners(c) { st.H = homography([[0, 0], [8, 0], [8, 8], [0, 8]], c); }
+function setCorners(c) { st.H = homography([[0, 0], [8, 0], [8, 8], [0, 8]], c); shadowCache = null; }
+
+// „Stín“ pole = pole, přes která v obraze přečnívá figurka stojící na tomto poli.
+// Při záběru shora je prázdný, při šikmém záběru z boku sahá i přes 2–3 pole dozadu.
+// Úhel kamery odhadneme z toho, jak je pole v obraze zkrácené do hloubky.
+const PIECE_H = 1.3; // typická výška figurky v délkách pole
+let shadowCache = null;
+function shadows() {
+  const aspect = overlay.width && overlay.height ? overlay.width / overlay.height : 16 / 9;
+  if (shadowCache && shadowCache.aspect === aspect) return shadowCache.sets;
+  const px = (x, y) => { const [u, v] = project(st.H, x, y); return [u * aspect, v]; };
+  const sets = [];
+  for (let sq = 0; sq < 64; sq++) {
+    const cx = (sq % 8) + 0.5, cy = (sq >> 3) + 0.5, e = 0.01;
+    const p0 = px(cx, cy), p1 = px(cx + e, cy), p2 = px(cx, cy + e);
+    const a = (p1[0] - p0[0]) / e, b = (p2[0] - p0[0]) / e, c = (p1[1] - p0[1]) / e, d = (p2[1] - p0[1]) / e;
+    const det = a * d - b * c;
+    const set = new Set();
+    if (Math.abs(det) > 1e-9) {
+      // směr na desce, který se v obraze promítne přímo nahoru (dál od kamery)
+      let vx = b / det, vy = -a / det;
+      const len = Math.hypot(vx, vy);
+      vx /= len; vy /= len;
+      const up = 1 / len, across = Math.hypot(a * -vy + b * vx, c * -vy + d * vx);
+      const sinE = Math.min(1, up / across);
+      const L = Math.min(3, PIECE_H * Math.sqrt(1 - sinE * sinE) / Math.max(sinE, 0.05));
+      for (let t = 0.3; t <= L; t += 0.2) {
+        const f = Math.floor(cx + vx * t), r = Math.floor(cy + vy * t);
+        if (f >= 0 && f < 8 && r >= 0 && r < 8 && r * 8 + f !== sq) set.add(r * 8 + f);
+      }
+    }
+    sets.push(set);
+  }
+  shadowCache = { aspect, sets };
+  return sets;
+}
 
 // ---------------------------------------------------------------- veřejné API
 export function init(o) {
@@ -183,8 +218,24 @@ export function rankMoves(chess, per, thr) {
     const key = m.from + m.to;
     if (!uniq.has(key) || m.promotion === 'q') uniq.set(key, m);
   }
+  // Tah dostane body za změny na polích, kterých se týká, poloviční body za změny ve „stínu“
+  // těchto polí (kam přečnívají figurky při záběru z boku) a ztratí body za změny, které nevysvětlí.
+  const sh = shadows();
+  const changed = [];
+  for (let i = 0; i < 64; i++) if (per[i] > thr) changed.push(i);
   return [...uniq.values()]
-    .map(m => ({ m, score: affected(m).reduce((s, sq) => s + per[sqIndex(sq)] - thr, 0) }))
+    .map(m => {
+      const A = new Set(affected(m).map(sqIndex));
+      const B = new Set();
+      for (const i of A) for (const j of sh[i]) if (!A.has(j)) B.add(j);
+      let score = 0;
+      for (const i of A) score += per[i] - thr;
+      for (const i of changed) {
+        if (B.has(i)) score += 0.5 * (per[i] - thr);
+        else if (!A.has(i)) score -= per[i] - thr;
+      }
+      return { m, score };
+    })
     .sort((a, b) => b.score - a.score);
 }
 

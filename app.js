@@ -430,7 +430,7 @@ function confirmMove(auto = false, snap = null) {
     }
     snap ||= vision.snapshot();
     const per = vision.diffFromReference(snap);
-    if (per.filter(v => v > thr).length < 2) {
+    if (per.filter(v => v > thr).length < 1) {
       if (!auto) setStatus('Nevidím žádný tah', 'Zkontroluj kameru nebo zvyš citlivost. Tah můžeš zadat i myší.', true);
       return;
     }
