@@ -10,11 +10,21 @@ export const configured = () => !!(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const currentUser = () => user;
 export const displayName = u => (u?.user_metadata?.name || u?.email?.split('@')[0] || '');
 
+let lockChain = Promise.resolve();
+function localLock(_name, _timeout, fn) {
+  const run = lockChain.then(() => fn());
+  lockChain = run.catch(() => {});
+  return run;
+}
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
 export async function init(onChange) {
   if (!configured()) { onChange(null); return; }
-  const { createClient } = await import(SB_ESM);
+  const { createClient } = await withTimeout(import(SB_ESM), 15000);
   sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+    // vlastní zámek místo navigator.locks – ten se v některých prohlížečích při víc otevřených kartách zasekne
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', lock: localLock },
   });
   sb.auth.onAuthStateChange((event, session) => {
     user = session?.user || null;
@@ -22,7 +32,7 @@ export async function init(onChange) {
     if (location.search.includes('code=')) history.replaceState(null, '', location.pathname);
     setTimeout(() => onChange(user, event), 0);
   });
-  const { data } = await sb.auth.getSession();
+  const { data } = await withTimeout(sb.auth.getSession(), 10000);
   user = data.session?.user || null;
   onChange(user);
 }

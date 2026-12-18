@@ -1231,7 +1231,8 @@ function buildAccount() {
   account.init(showAccount).catch(() => {
     $('accLoading').hidden = true;
     $('accOff').hidden = false;
-    $('accOff').querySelector('p').textContent = 'Účty se nepodařilo načíst. Jsi připojený k internetu?';
+    $('accOff').querySelector('p').textContent = 'Účty se nepodařilo načíst. Zkontroluj internet a obnov stránku (⌘⇧R). '
+      + 'Pokud používáš blokování reklam, povol pro tuto stránku supabase.co a cdn.jsdelivr.net.';
   });
 }
 
