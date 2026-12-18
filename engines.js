@@ -12,6 +12,10 @@ export const ENGINES = {
       { name: 'Těžký', elo: '~1300' },
     ],
   },
+  human: {
+    title: 'Dva hráči',
+    levels: [{ name: 'Dva hráči', elo: '' }],
+  },
   stockfish: {
     title: 'Stockfish',
     // podobně jako úrovně počítače na lichess.org
@@ -96,10 +100,36 @@ class StockfishEngine {
     this.queue = p.catch(() => {});
     return p;
   }
+
+  // Ohodnocení pozice plnou silou. Vrací skóre z pohledu strany na tahu + nejlepší tah (UCI).
+  analyze(fen, { depth = 13, time = 600 } = {}) {
+    const run = async () => {
+      await this.init();
+      let cp = 0, mate = null;
+      const onInfo = l => {
+        const m = l.match(/ score (cp|mate) (-?\d+)/);
+        if (l.startsWith('info') && m) {
+          if (m[1] === 'cp') { cp = +m[2]; mate = null; } else mate = +m[2];
+        }
+      };
+      this.listeners.push(onInfo);
+      this.send('setoption name Skill Level value 20');
+      this.send(`position fen ${fen}`);
+      this.send(`go depth ${depth} movetime ${time}`);
+      const line = await this.waitFor(l => l.startsWith('bestmove'));
+      this.listeners.splice(this.listeners.indexOf(onInfo), 1);
+      const best = line.split(' ')[1];
+      return { cp, mate, best: best && best !== '(none)' ? best : null };
+    };
+    const p = this.queue.then(run);
+    this.queue = p.catch(() => {});
+    return p;
+  }
 }
 
 const instances = {};
+// 'analysis' = samostatný Stockfish pro rozbor, aby se nepletl se soupeřem
 export function getEngine(kind) {
-  if (!instances[kind]) instances[kind] = kind === 'stockfish' ? new StockfishEngine() : new BuiltinEngine();
+  if (!instances[kind]) instances[kind] = kind === 'builtin' ? new BuiltinEngine() : new StockfishEngine();
   return instances[kind];
 }

@@ -33,8 +33,8 @@ const PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
 const DEFAULTS = {
   theme: 'green', pieces: 'cburnett', coords: true, dots: true, sound: true, voice: true,
-  engine: 'builtin', levels: { builtin: 1, stockfish: 3 }, color: 'w', time: '10+0',
-  mode: 'physical', threshold: 20, auto: false,
+  engine: 'builtin', levels: { builtin: 1, stockfish: 3, human: 0 }, color: 'w', time: '10+0',
+  mode: 'physical', threshold: 20, auto: false, hint: false,
 };
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('sachy.settings') || '{}'));
 cfg.levels = { ...DEFAULTS.levels, ...cfg.levels };
@@ -44,7 +44,7 @@ const save = () => localStorage.setItem('sachy.settings', JSON.stringify(cfg));
 const G = {
   chess: new Chess(), player: 'w', orient: 'w', phase: 'setup',
   engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
-  pending: null, lastMove: null, selected: null, reqId: 0,
+  pending: null, lastMove: null, selected: null, reqId: 0, arrows: [],
 };
 const inGame = () => ['player', 'thinking', 'execute'].includes(G.phase);
 const opp = c => (c === 'w' ? 'b' : 'w');
@@ -214,20 +214,22 @@ function render() {
 
 function drawArrow() {
   const svg = $('arrows');
-  if (!G.pending) { svg.innerHTML = ''; return; }
+  const list = G.pending ? [{ from: G.pending.from, to: G.pending.to, color: 'rgba(255,170,0,.85)' }] : G.arrows;
   const c = sq => {
     const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1;
     const col = G.orient === 'w' ? f : 7 - f, row = G.orient === 'w' ? 7 - r : r;
     return [col * 100 + 50, row * 100 + 50];
   };
-  const [x1, y1] = c(G.pending.from), [x2, y2] = c(G.pending.to);
-  const a = Math.atan2(y2 - y1, x2 - x1), head = 42;
-  const tx = x2 - Math.cos(a) * 12, ty = y2 - Math.sin(a) * 12;
-  const ex = tx - Math.cos(a) * head * 0.8, ey = ty - Math.sin(a) * head * 0.8;
-  const l = [tx - head * Math.cos(a - 0.55), ty - head * Math.sin(a - 0.55)];
-  const r = [tx - head * Math.cos(a + 0.55), ty - head * Math.sin(a + 0.55)];
-  svg.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="rgba(255,170,0,.85)" stroke-width="18" stroke-linecap="round"/>
-    <polygon points="${tx},${ty} ${l} ${r}" fill="rgba(255,170,0,.85)"/>`;
+  svg.innerHTML = list.map(({ from, to, color }) => {
+    const [x1, y1] = c(from), [x2, y2] = c(to);
+    const a = Math.atan2(y2 - y1, x2 - x1), head = 42;
+    const tx = x2 - Math.cos(a) * 12, ty = y2 - Math.sin(a) * 12;
+    const ex = tx - Math.cos(a) * head * 0.8, ey = ty - Math.sin(a) * head * 0.8;
+    const l = [tx - head * Math.cos(a - 0.55), ty - head * Math.sin(a - 0.55)];
+    const r = [tx - head * Math.cos(a + 0.55), ty - head * Math.sin(a + 0.55)];
+    return `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="18" stroke-linecap="round"/>
+    <polygon points="${tx},${ty} ${l} ${r}" fill="${color}"/>`;
+  }).join('');
 }
 
 function capturedHTML(c) {
@@ -249,10 +251,12 @@ function capturedHTML(c) {
 }
 
 function renderBars() {
-  const lvl = ENGINES[G.engine].levels[G.level];
+  const human = G.engine === 'human';
+  const lvl = ENGINES[G.engine].levels[G.level] || ENGINES[G.engine].levels[0];
   for (const [pos, color] of [['Bottom', G.orient], ['Top', opp(G.orient)]]) {
-    const me = color === G.player;
-    $('name' + pos).innerHTML = me ? 'Ty' : `${ENGINES[G.engine].title} <small>${lvl.name} · ${lvl.elo}</small>`;
+    const me = human || color === G.player;
+    $('name' + pos).innerHTML = human ? (color === 'w' ? 'Bílý' : 'Černý')
+      : me ? 'Ty' : `${ENGINES[G.engine].title} <small>${lvl.name} · ${lvl.elo}</small>`;
     const av = $('av' + pos);
     av.textContent = me ? '' : '🤖';
     av.style.backgroundImage = me ? `url(${pieceUrl(color, 'k')})` : '';
@@ -270,7 +274,7 @@ boardEl.addEventListener('pointerdown', e => {
   const sq = sqEl.dataset.sq;
   if (G.selected && G.selected !== sq && tryMove(G.selected, sq)) return;
   const p = G.chess.get(sq);
-  if (!p || p.color !== G.player) { G.selected = null; render(); return; }
+  if (!p || p.color !== G.chess.turn()) { G.selected = null; render(); return; }
   const wasSelected = G.selected === sq;
   G.selected = sq;
   render();
@@ -327,9 +331,14 @@ function setPhase(p) {
   G.phase = p;
   const b = $('confirm');
   b.hidden = !(G.mode === 'physical' && (p === 'player' || p === 'execute'));
-  b.innerHTML = p === 'execute' ? 'Tah počítače proveden <kbd>mezerník</kbd>' : 'Zahrál jsem <kbd>mezerník</kbd>';
+  b.innerHTML = p === 'execute' ? 'Tah počítače proveden <kbd>mezerník</kbd>'
+    : G.engine === 'human' ? 'Tah zahrán <kbd>mezerník</kbd>' : 'Zahrál jsem <kbd>mezerník</kbd>';
+  $('reviewBtn').disabled = !(p === 'over' || (G.engine === 'human' && p === 'player'));
+  $('hintRow').hidden = G.engine !== 'human';
+  showEvalBar(p === 'review' || (G.engine === 'human' && inGame()));
 }
 function showLive(on) {
+  $('review').hidden = true;
   $('setup').hidden = on;
   $('live').hidden = !on;
   placeVideo();
@@ -339,7 +348,7 @@ function startGame() {
   const c = cfg.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : cfg.color;
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
-    pending: null, lastMove: null, selected: null,
+    pending: null, lastMove: null, selected: null, arrows: [],
   });
   G.reqId++;
   clearCandidates();
@@ -349,6 +358,13 @@ function startGame() {
   if (G.mode === 'physical') vision.setReference();
   buildBoard();
   renderMoves();
+  if (G.engine === 'human') {
+    getEngine('analysis').init().catch(() => {});
+    tone(520, 0.1); tone(780, 0.14, 'triangle', 0.12, 0.09);
+    say('Nová hra dvou hráčů. Začíná bílý.');
+    toPlayer();
+    return;
+  }
   if (G.engine === 'stockfish') {
     getEngine('stockfish').init().catch(() =>
       setStatus('Stockfish se nepodařilo načíst', 'Při prvním použití je potřeba internet. Zvol vestavěný engine, nebo to zkus znovu.', true));
@@ -360,12 +376,15 @@ function startGame() {
 
 function toPlayer() {
   setPhase('player');
-  clockStart(G.player);
+  const turn = G.chess.turn();
+  clockStart(turn);
+  const who = G.engine === 'human' ? `Na tahu: ${turn === 'w' ? 'bílý' : 'černý'}` : 'Jsi na tahu';
   if (G.mode === 'physical') {
-    setStatus('Jsi na tahu', vision.ready()
+    setStatus(who, vision.ready()
       ? 'Zahraj tah na šachovnici a zmáčkni mezerník.'
       : 'Kamera není nastavená – nastav ji v záložce Kamera, nebo táhni myší.');
-  } else setStatus('Jsi na tahu', 'Táhni figurkou myší nebo klikni odkud → kam.');
+  } else setStatus(who, 'Táhni figurkou myší nebo klikni odkud → kam.');
+  liveEval();
 }
 
 function playerMove(m, snap) {
@@ -373,13 +392,13 @@ function playerMove(m, snap) {
   clearCandidates();
   let mv;
   try { mv = G.chess.move(moveObj(m)); } catch { return; }
-  G.lastMove = mv; G.selected = null;
+  G.lastMove = mv; G.selected = null; G.arrows = [];
   clockStop(true);
   moveSound(mv);
   if (G.mode === 'physical') vision.setReference(snap);
   render(); renderMoves();
   if (checkEnd()) return;
-  engineTurn();
+  if (G.engine === 'human') toPlayer(); else engineTurn();
 }
 
 async function engineTurn() {
@@ -460,17 +479,18 @@ function confirmMove(auto = false, snap = null) {
 function checkEnd() {
   const g = G.chess;
   if (!g.isGameOver()) return false;
-  if (g.isCheckmate()) endGame(g.turn() !== G.player ? 'Výhra!' : 'Prohra', 'Šach mat');
+  if (g.isCheckmate()) endGame(G.engine === 'human' ? (g.turn() === 'w' ? 'Černý vyhrál' : 'Bílý vyhrál')
+    : g.turn() !== G.player ? 'Výhra!' : 'Prohra', 'Šach mat');
   else endGame('Remíza', g.isStalemate() ? 'Pat' : g.isThreefoldRepetition() ? 'Trojí opakování pozice'
     : g.isInsufficientMaterial() ? 'Nedostatek materiálu' : 'Pravidlo 50 tahů');
   return true;
 }
 function endGame(title, sub) {
   G.reqId++;
-  G.pending = null; G.selected = null;
+  G.pending = null; G.selected = null; G.arrows = [];
   clockStop(false);
   setPhase('over');
-  setStatus(`${title} – ${sub}`, 'Dej „Nová“ pro další partii.');
+  setStatus(`${title} – ${sub}`, 'Dej „Rozbor“ pro rozbor partie, nebo „Nová“ pro další.');
   $('resultTitle').textContent = title;
   $('resultSub').textContent = sub;
   $('result').hidden = false;
@@ -481,6 +501,7 @@ function endGame(title, sub) {
 }
 function onFlag(loser) {
   if (!inGame()) return;
+  if (G.engine === 'human') { endGame(loser === 'w' ? 'Černý vyhrál' : 'Bílý vyhrál', `${loser === 'w' ? 'Bílému' : 'Černému'} došel čas`); return; }
   endGame(loser === G.player ? 'Prohra' : 'Výhra!', loser === G.player ? 'Došel ti čas' : 'Počítači došel čas');
 }
 
@@ -493,10 +514,11 @@ function undo() {
   $('result').hidden = true;
   clockStop(false);
   g.undo();
-  if (g.turn() !== G.player && g.history().length) g.undo();
+  if (G.engine !== 'human' && g.turn() !== G.player && g.history().length) g.undo();
   G.lastMove = g.history({ verbose: true }).at(-1) || null;
   render(); renderMoves();
-  if (g.turn() !== G.player) { engineTurn(); return; }
+  G.arrows = [];
+  if (G.engine !== 'human' && g.turn() !== G.player) { engineTurn(); return; }
   toPlayer();
   if (G.mode === 'physical' && vision.ready()) {
     setStatus('Tah vrácen', 'Vrať figurky na šachovnici podle obrazovky a potvrď.');
@@ -531,7 +553,10 @@ function renderMoves() {
 }
 
 function toSetup() {
+  if (RV.active) { RV.active = false; RV.tok++; G.chess = RV.game; }
   if (inGame()) G.reqId++;
+  liveTok++;
+  G.arrows = [];
   clockStop(false);
   G.pending = null;
   setPhase('setup');
@@ -564,8 +589,15 @@ function updateSetup() {
   lv.value = cfg.levels[cfg.engine];
   const L = levels[cfg.levels[cfg.engine]];
   $('levelName').textContent = L.name;
-  $('levelElo').textContent = 'Elo ' + L.elo;
-  $('modeHint').textContent = cfg.mode === 'physical'
+  $('levelElo').textContent = L.elo ? 'Elo ' + L.elo : '';
+  const human = cfg.engine === 'human';
+  $('levelBox').hidden = human;
+  $('colorLabel').textContent = human ? 'Deska z pohledu' : 'Hraju za';
+  $('modeHint').textContent = human ? (cfg.mode === 'physical'
+    ? 'Hrajete spolu na skutečné šachovnici. Aplikace jen zapisuje tahy obou hráčů (po každém tahu mezerník), hlídá čas, ukazuje hodnocení pozice a po hře udělá rozbor.'
+    : 'Hrajete spolu na obrazovce, tahy myší. Aplikace ukazuje hodnocení pozice a po hře udělá rozbor.')
+    + ' Hodnocení počítá Stockfish – napoprvé je potřeba internet.'
+    : cfg.mode === 'physical'
     ? 'Hraješ na skutečné šachovnici. Telefon jako kamera sleduje tvoje tahy a aplikace ti hlásí tahy počítače.'
       + (cfg.engine === 'stockfish' ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '')
     : 'Hra myší přímo na obrazovce, bez kamery.'
@@ -585,8 +617,8 @@ function buildSetup() {
   updateSetup();
 }
 function updateKings() {
-  document.querySelector('.ck.w').style.backgroundImage = `url(${pieceUrl('w', 'k')})`;
-  document.querySelector('.ck.b').style.backgroundImage = `url(${pieceUrl('b', 'k')})`;
+  document.querySelectorAll('.ck.w').forEach(e => { e.style.backgroundImage = `url(${pieceUrl('w', 'k')})`; });
+  document.querySelectorAll('.ck.b').forEach(e => { e.style.backgroundImage = `url(${pieceUrl('b', 'k')})`; });
 }
 
 // ================================================================ panel: vzhled
@@ -701,6 +733,229 @@ function buildCamera() {
   $('auto').onchange = e => { cfg.auto = e.target.checked; save(); };
 }
 
+// ================================================================ hodnocení pozice a rozbor partie
+const MATE_CP = 10000;
+const evalCache = new Map();
+const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+const evCp = e => (e.mate != null ? (e.mate > 0 ? MATE_CP : -MATE_CP) : e.cp); // z pohledu bílého
+const fmtEval = e => e.label || (e.mate != null ? 'M' + Math.abs(e.mate) : (e.cp > 0 ? '+' : '') + (e.cp / 100).toFixed(1));
+const uciArrow = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), color: 'rgba(129,182,76,.85)' });
+
+// Hodnocení pozice z pohledu bílého + nejlepší tah. Výsledky se pamatují (rozbor pak nemusí počítat znovu).
+async function evalFen(fen) {
+  if (evalCache.has(fen)) return evalCache.get(fen);
+  const g = new Chess(fen);
+  let e;
+  if (g.isCheckmate()) e = { cp: g.turn() === 'w' ? -MATE_CP : MATE_CP, mate: null, best: null, label: '#' };
+  else if (g.isGameOver()) e = { cp: 0, mate: null, best: null, label: '½' };
+  else {
+    const r = await getEngine('analysis').analyze(fen);
+    const s = g.turn() === 'w' ? 1 : -1;
+    e = { cp: s * r.cp, mate: r.mate == null ? null : s * r.mate, best: r.best };
+  }
+  evalCache.set(fen, e);
+  return e;
+}
+
+function showEvalBar(on) { $('evalbar').hidden = !on; }
+function renderEvalBar(e) {
+  if (!e) return;
+  const v = evCp(e), atBottom = (v >= 0) === (G.orient === 'w');
+  $('evalbar').classList.toggle('flip', G.orient === 'b');
+  $('evalfill').style.height = winPct(v) + '%';
+  const t = $('evaltext');
+  t.textContent = fmtEval(e).replace('+', '');
+  t.className = atBottom ? 'bottom' : 'top';
+  t.style.color = v >= 0 ? '#403d39' : '#f0f0f0';
+}
+
+// Hra dvou hráčů: po každém tahu ohodnotí pozici (a případně ukáže nejlepší tah)
+let liveTok = 0;
+function liveEval() {
+  if (G.engine !== 'human' || G.phase !== 'player') return;
+  const id = ++liveTok, fen = G.chess.fen();
+  evalFen(fen).then(e => {
+    if (id !== liveTok || G.phase !== 'player' || G.chess.fen() !== fen) return;
+    renderEvalBar(e);
+    G.arrows = cfg.hint && e.best ? [uciArrow(e.best)] : [];
+    drawArrow();
+  }).catch(() => {
+    if (id === liveTok) setStatus('Hodnocení není k dispozici', 'Stockfish se nepodařilo načíst – napoprvé je potřeba internet.', true);
+  });
+}
+
+const CLS = {
+  best: ['★', 'Nejlepší tah'], excellent: ['!', 'Výborný tah'], good: ['✓', 'Dobrý tah'],
+  inaccuracy: ['?!', 'Nepřesnost'], mistake: ['?', 'Chyba'], blunder: ['??', 'Hrubá chyba'],
+};
+const RV = { active: false, fens: [], moves: [], evals: [], idx: 0, tok: 0, game: null, prevPhase: null, lastMove: null };
+
+// Hodnocení tahu podle toho, o kolik klesla šance hráče na výhru (stejně jako lichess)
+function classify(i) {
+  const a = RV.evals[i - 1], b = RV.evals[i];
+  if (!a || !b) return null;
+  const m = RV.moves[i - 1];
+  const before = winPct(evCp(a)), after = winPct(evCp(b));
+  const loss = Math.max(0, m.color === 'w' ? before - after : after - before);
+  const uci = m.from + m.to + (m.promotion || '');
+  const cls = uci === a.best ? 'best' : loss < 4 ? 'excellent' : loss < 10 ? 'good'
+    : loss < 20 ? 'inaccuracy' : loss < 30 ? 'mistake' : 'blunder';
+  const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+  return { cls, acc };
+}
+
+function startReview() {
+  if (RV.active || !G.chess.history().length) return;
+  RV.prevPhase = G.phase; RV.game = G.chess; RV.lastMove = G.lastMove;
+  G.reqId++; liveTok++;
+  clockStop(false);
+  G.pending = null; G.selected = null;
+  clearCandidates();
+  const c = new Chess();
+  RV.fens = [c.fen()]; RV.moves = [];
+  for (const m of RV.game.history({ verbose: true })) { RV.moves.push(c.move(m.san)); RV.fens.push(c.fen()); }
+  RV.evals = RV.fens.map(f => evalCache.get(f) || null);
+  RV.active = true;
+  setPhase('review');
+  $('result').hidden = true;
+  showTab('game');
+  $('setup').hidden = true; $('live').hidden = true; $('review').hidden = false;
+  placeVideo();
+  renderReviewStats();
+  rvGo(RV.fens.length - 1);
+  runReview();
+}
+
+async function runReview() {
+  const tok = ++RV.tok, n = RV.fens.length;
+  for (let i = 0; i < n; i++) {
+    if (RV.evals[i]) continue;
+    $('rvProgress').textContent = `Analyzuji… ${Math.round(i / n * 100)} %`;
+    try { RV.evals[i] = await evalFen(RV.fens[i]); }
+    catch { if (tok === RV.tok) $('rvProgress').textContent = 'Stockfish se nepodařilo načíst (napoprvé je potřeba internet).'; return; }
+    if (tok !== RV.tok) return;
+    renderReviewStats();
+    rvGo(RV.idx);
+  }
+  $('rvProgress').textContent = 'Hotovo';
+  renderReviewStats();
+  rvGo(RV.idx);
+}
+
+function renderReviewStats() {
+  const acc = { w: [], b: [] }, cnt = { w: {}, b: {} };
+  for (let i = 1; i < RV.fens.length; i++) {
+    const r = classify(i);
+    if (!r) continue;
+    const c = RV.moves[i - 1].color;
+    acc[c].push(r.acc);
+    cnt[c][r.cls] = (cnt[c][r.cls] || 0) + 1;
+  }
+  const avg = a => (a.length ? (a.reduce((s, x) => s + x, 0) / a.length).toFixed(1) : '–');
+  $('accW').textContent = avg(acc.w);
+  $('accB').textContent = avg(acc.b);
+  $('rvCounts').innerHTML = Object.entries(CLS).map(([k, [sym, name]]) =>
+    `<tr><td>${cnt.w[k] || 0}</td><td><span class="cls ${k}">${sym}</span> ${name}</td><td>${cnt.b[k] || 0}</td></tr>`).join('');
+}
+
+function renderGraph() {
+  const n = RV.fens.length - 1, W = 400, H = 80;
+  const x = i => (n ? (i / n) * W : 0), y = e => H - winPct(evCp(e)) / 100 * H;
+  let d = `M0,${H}`, last = 0;
+  for (let i = 0; i <= n && RV.evals[i]; i++) { d += ` L${x(i)},${y(RV.evals[i])}`; last = i; }
+  d += ` L${x(last)},${H} Z`;
+  const col = { inaccuracy: '#e6b422', mistake: '#e58f2a', blunder: '#ca3431' };
+  let dots = '';
+  for (let i = 1; i <= n; i++) {
+    const r = classify(i);
+    if (r && col[r.cls]) dots += `<rect x="${x(i) - 2.5}" y="${y(RV.evals[i]) - 2.5}" width="5" height="5" fill="${col[r.cls]}"/>`;
+  }
+  $('rvGraph').innerHTML = `<path d="${d}" fill="#f0f0f0"/>
+    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#888" stroke-width="1" stroke-dasharray="3 3"/>
+    <line x1="${x(RV.idx)}" y1="0" x2="${x(RV.idx)}" y2="${H}" stroke="#81b64c" stroke-width="2"/>${dots}`;
+}
+
+function renderReviewMoves() {
+  let html = '';
+  const cell = j => {
+    if (j >= RV.moves.length) return '<span></span>';
+    const r = classify(j + 1);
+    const badge = r && !['excellent', 'good'].includes(r.cls) ? `<span class="cls ${r.cls}">${CLS[r.cls][0]}</span>` : '';
+    return `<span class="mv${RV.idx === j + 1 ? ' cur' : ''}" data-ply="${j + 1}">${czSan(RV.moves[j].san)}${badge}</span>`;
+  };
+  for (let i = 0; i < RV.moves.length; i += 2) html += `<div class="mrow"><div class="n">${i / 2 + 1}.</div>${cell(i)}${cell(i + 1)}</div>`;
+  const el = $('rvMoves');
+  el.innerHTML = html;
+  const cur = el.querySelector('.cur');
+  if (cur) el.scrollTop = Math.max(0, cur.offsetTop - el.clientHeight / 2);
+}
+
+function rvGo(i) {
+  if (!RV.active) return;
+  RV.idx = Math.max(0, Math.min(RV.fens.length - 1, i));
+  const k = RV.idx, prev = k ? RV.evals[k - 1] : null, r = k ? classify(k) : null, e = RV.evals[k];
+  G.chess = new Chess(RV.fens[k]);
+  G.lastMove = k ? RV.moves[k - 1] : null;
+  G.arrows = r && r.cls !== 'best' && prev?.best ? [uciArrow(prev.best)] : [];
+  render();
+  renderEvalBar(e);
+  let html = '<b>Výchozí pozice</b>';
+  if (k) {
+    const m = RV.moves[k - 1];
+    html = `<b>${Math.ceil(k / 2)}${m.color === 'w' ? '.' : '…'} ${czSan(m.san)}</b>`;
+    if (r) {
+      html += ` <span class="cls ${r.cls}">${CLS[r.cls][0]}</span> ${CLS[r.cls][1]}`;
+      if (r.cls !== 'best' && prev?.best) {
+        try {
+          const b = prev.best, mv = { from: b.slice(0, 2), to: b.slice(2, 4) };
+          if (b[4]) mv.promotion = b[4];
+          html += `<br><span class="muted">Nejlepší bylo ${czSan(new Chess(RV.fens[k - 1]).move(mv).san)}</span>`;
+        } catch { /* nic */ }
+      }
+    } else html += ' <span class="muted">– analyzuji…</span>';
+  }
+  if (e) html += `<br><span class="muted">Hodnocení: ${fmtEval(e)}</span>`;
+  $('rvComment').innerHTML = html;
+  renderReviewMoves();
+  renderGraph();
+}
+
+function closeReview() {
+  if (!RV.active) return;
+  RV.active = false; RV.tok++;
+  G.chess = RV.game; G.lastMove = RV.lastMove; G.arrows = [];
+  $('review').hidden = true; $('live').hidden = false;
+  placeVideo();
+  render(); renderMoves();
+  if (RV.prevPhase === 'player') toPlayer(); // hra dvou hráčů pokračuje
+  else setPhase('over');
+}
+
+$('reviewBtn').onclick = startReview;
+$('resultReview').onclick = startReview;
+$('rvClose').onclick = closeReview;
+$('rvFirst').onclick = () => rvGo(0);
+$('rvPrev').onclick = () => rvGo(RV.idx - 1);
+$('rvNext').onclick = () => rvGo(RV.idx + 1);
+$('rvLast').onclick = () => rvGo(RV.fens.length - 1);
+$('rvMoves').onclick = e => { const s = e.target.closest('[data-ply]'); if (s) rvGo(+s.dataset.ply); };
+$('rvGraph').onclick = e => {
+  const r = $('rvGraph').getBoundingClientRect();
+  rvGo(Math.round((e.clientX - r.left) / r.width * (RV.fens.length - 1)));
+};
+document.addEventListener('keydown', e => {
+  if (!RV.active || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); rvGo(RV.idx - 1); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); rvGo(RV.idx + 1); }
+  if (e.key === 'Home') rvGo(0);
+  if (e.key === 'End') rvGo(RV.fens.length - 1);
+});
+$('optHint').checked = cfg.hint;
+$('optHint').onchange = e => {
+  cfg.hint = e.target.checked; save();
+  if (G.phase === 'player') { G.arrows = []; drawArrow(); liveEval(); }
+};
+
 // ================================================================ start
 vision.init({
   video: $('video'), overlay: $('overlay'),
@@ -715,7 +970,13 @@ $('play').onclick = startGame;
 $('confirm').onclick = () => confirmMove(false);
 $('undo').onclick = undo;
 $('flip').onclick = () => { G.orient = opp(G.orient); buildBoard(); };
-$('resign').onclick = () => { if (inGame()) endGame('Prohra', 'Partie vzdána'); };
+$('resign').onclick = () => {
+  if (!inGame()) return;
+  if (G.engine === 'human') {
+    const t = G.chess.turn();
+    endGame(t === 'w' ? 'Černý vyhrál' : 'Bílý vyhrál', `${t === 'w' ? 'Bílý' : 'Černý'} se vzdal`);
+  } else endGame('Prohra', 'Partie vzdána');
+};
 $('newBtn').onclick = toSetup;
 $('resultNew').onclick = toSetup;
 $('resultClose').onclick = () => { $('result').hidden = true; };

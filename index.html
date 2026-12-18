@@ -15,6 +15,7 @@
   <!-- ============ DESKA ============ -->
   <section class="play">
     <div class="board-col">
+      <div id="evalbar" hidden><div id="evalfill"></div><span id="evaltext"></span></div>
       <div class="pbar" id="barTop">
         <div class="avatar" id="avTop"></div>
         <div class="pinfo"><div class="pname" id="nameTop">Počítač</div><div class="caps" id="capsTop"></div></div>
@@ -28,7 +29,8 @@
           <div class="result-card">
             <div class="result-title" id="resultTitle"></div>
             <div class="result-sub" id="resultSub"></div>
-            <button class="btn green" id="resultNew">Nová hra</button>
+            <button class="btn green" id="resultReview">Rozbor partie</button>
+            <button class="btn" id="resultNew">Nová hra</button>
             <button class="btn subtle" id="resultClose">Zobrazit desku</button>
           </div>
         </div>
@@ -58,13 +60,14 @@
         <div class="seg" id="engineSeg">
           <button data-engine="builtin">Vestavěný</button>
           <button data-engine="stockfish">Stockfish</button>
+          <button data-engine="human">Dva hráči</button>
         </div>
-        <div class="level">
+        <div class="level" id="levelBox">
           <div class="level-head"><span id="levelName">Lehký</span><span class="muted" id="levelElo"></span></div>
           <input type="range" id="level" min="0" max="3" step="1">
         </div>
 
-        <h3>Hraju za</h3>
+        <h3 id="colorLabel">Hraju za</h3>
         <div class="seg colors" id="colorSeg">
           <button data-color="w" title="Bílé"><span class="ck w"></span></button>
           <button data-color="random" title="Náhodně">?</button>
@@ -91,6 +94,7 @@
           <div id="hint" class="muted"></div>
           <button class="btn green big" id="confirm" hidden>Zahrál jsem <kbd>mezerník</kbd></button>
           <div id="candidates"></div>
+          <label class="toggle" id="hintRow" hidden><input type="checkbox" id="optHint"><span></span>Ukazovat nejlepší tah</label>
         </div>
         <div id="miniCam" class="minicam"></div>
         <div class="moves" id="moves"></div>
@@ -98,7 +102,31 @@
           <button class="ibtn" id="undo" title="Vrátit tah">⟲<span>Zpět</span></button>
           <button class="ibtn" id="flip" title="Otočit desku">⇅<span>Otočit</span></button>
           <button class="ibtn" id="resign" title="Vzdát">⚑<span>Vzdát</span></button>
+          <button class="ibtn" id="reviewBtn" title="Rozbor partie">◔<span>Rozbor</span></button>
           <button class="ibtn" id="newBtn" title="Nová hra">＋<span>Nová</span></button>
+        </div>
+      </div>
+
+      <!-- rozbor partie -->
+      <div id="review" hidden>
+        <div class="rv-head">
+          <div class="rv-title">Rozbor partie</div>
+          <div class="muted small" id="rvProgress"></div>
+        </div>
+        <div class="rv-acc">
+          <div><span class="ck w"></span><b id="accW">–</b><small>přesnost</small></div>
+          <div><span class="ck b"></span><b id="accB">–</b><small>přesnost</small></div>
+        </div>
+        <svg id="rvGraph" viewBox="0 0 400 80" preserveAspectRatio="none"></svg>
+        <table class="rv-counts" id="rvCounts"></table>
+        <div class="rv-comment" id="rvComment"></div>
+        <div class="moves" id="rvMoves"></div>
+        <div class="controls">
+          <button class="ibtn" id="rvFirst" title="Začátek">⏮<span>Začátek</span></button>
+          <button class="ibtn" id="rvPrev" title="Předchozí tah (←)">◀<span>Zpět</span></button>
+          <button class="ibtn" id="rvNext" title="Další tah (→)">▶<span>Dál</span></button>
+          <button class="ibtn" id="rvLast" title="Konec">⏭<span>Konec</span></button>
+          <button class="ibtn" id="rvClose" title="Zavřít rozbor">✕<span>Zavřít</span></button>
         </div>
       </div>
     </div>

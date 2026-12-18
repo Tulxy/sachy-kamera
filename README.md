@@ -47,6 +47,11 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 ## Funkce
 
 - Soupeř: vestavěný engine (4 úrovně) nebo **Stockfish** (8 úrovní, ~800–3000 Elo)
+- **Dva hráči:** hrajete spolu na skutečné šachovnici (nebo na obrazovce), aplikace jen zapisuje tahy obou,
+  hlídá šachové hodiny a ukazuje hodnocení pozice; volitelně i nejlepší tah
+- **Rozbor partie** (po skončení hry, ve hře dvou hráčů kdykoliv): přesnost obou hráčů, graf hodnocení,
+  každý tah označený jako nejlepší / výborný / dobrý / nepřesnost / chyba / hrubá chyba a s ukázkou
+  lepšího tahu; tahy se procházejí šipkami ← →
 - Šachové hodiny: bez času, 1, 3, 3+2, 5, 10, 15+10, 30 minut; prohra na čas
 - Vzhled: 8 barev šachovnice, 7 sad figurek, souřadnice, nápověda tahů, zvuky, hlas
 - Režimy: **Skutečná šachovnice** (kamera) nebo **Jen obrazovka**
