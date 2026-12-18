@@ -69,9 +69,27 @@ export function init(o) {
 export const hasStream = () => !!st.stream;
 export const ready = () => !!(st.stream && st.H && video.readyState >= 2 && proc.width);
 
-export async function startCamera(deviceId) {
+// Kontrola, jestli z kamery chodí skutečný obraz (ne jen černé snímky)
+export function frameLevel() {
+  if (!video.videoWidth) return 0;
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 24;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(video, 0, 0, 32, 24);
+  const d = x.getImageData(0, 0, 32, 24).data;
+  let s = 0;
+  for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+  return s / (d.length / 4) / 3;
+}
+export const trackInfo = () => {
+  const t = st.stream?.getVideoTracks()[0];
+  return t ? { muted: t.muted, state: t.readyState, label: t.label } : null;
+};
+
+export async function startCamera(deviceId, plain = false) {
   if (st.stream) st.stream.getTracks().forEach(t => t.stop());
-  const size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  // plain = bez požadavku na rozlišení (některé kamery, např. iPhone přes Continuity Camera, s ním neposílají obraz)
+  const size = plain ? {} : { width: { ideal: 1280 }, height: { ideal: 720 } };
   st.stream = await navigator.mediaDevices.getUserMedia({
     video: deviceId ? { deviceId: { exact: deviceId }, ...size } : size, audio: false,
   });

@@ -648,6 +648,31 @@ async function startCamera(deviceId) {
     ? 'Používám uloženou kalibraci. Pokud se kamera pohnula, zkalibruj znovu.'
     : 'Postav figurky do výchozí pozice a dej „Kalibrovat šachovnici“.');
   placeVideo();
+  checkFrames(deviceId);
+}
+
+// Kamera je zapnutá, ale posílá černý obraz? Zkusíme ji spustit bez požadavku na rozlišení a případně poradíme.
+const camToken = { n: 0 };
+async function checkFrames(deviceId, retried = false) {
+  const my = ++camToken.n;
+  for (let i = 0; i < 15; i++) {
+    await sleep(200);
+    if (my !== camToken.n) return;
+    if (vision.frameLevel() > 4) return; // obraz chodí
+  }
+  if (!retried) {
+    camMsg('Kamera neposílá obraz, zkouším ji spustit znovu…');
+    try { await vision.startCamera(deviceId, true); } catch { /* nahlásíme níže */ }
+    $('video').play().catch(() => {});
+    return checkFrames(deviceId, true);
+  }
+  const t = vision.trackInfo();
+  const iphone = /iphone|continuity/i.test(t?.label || '');
+  camMsg(`Kamera „${t?.label || '?'}“ je připojená, ale posílá jen černý obraz`
+    + (t?.muted ? ' (systém ji pozastavil)' : '') + '. '
+    + (iphone
+      ? 'Zamkni displej iPhonu, polož ho v klidu, zkontroluj, že na něm není „Pozastaveno“, a dej Restartovat. Pomáhá i připojení kabelem.'
+      : 'Zkontroluj, jestli kameru nepoužívá jiná aplikace, a dej Restartovat.'));
 }
 
 function buildCamera() {
