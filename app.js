@@ -1261,6 +1261,15 @@ async function acAnalyze(ucis, onStep) {
   });
   return { acc: gameAccuracy(S), plies };
 }
+// Výkon v partii: hrubý odhad Elo z přesnosti partie (lineárně mezi body tabulky, zaokrouhleno na 50)
+const PERF = [[0, 100], [40, 250], [50, 500], [60, 800], [70, 1150], [80, 1550], [85, 1800], [90, 2100], [95, 2500], [98, 2800], [100, 3000]];
+function perfElo(acc) {
+  for (let i = 1; i < PERF.length; i++) {
+    const [a0, e0] = PERF[i - 1], [a1, e1] = PERF[i];
+    if (acc <= a1) return Math.round((e0 + (e1 - e0) * (acc - a0) / (a1 - a0)) / 50) * 50;
+  }
+  return 3000;
+}
 // fáze: zahájení (prvních 10 tahů), koncovka (málo figur), jinak střední hra
 function phaseOf(fen, ply) {
   const V = { n: 3, b: 3, r: 5, q: 9 };
@@ -1284,6 +1293,12 @@ function renderReviewStats() {
   RV.acc = full || { w: acc.w.length ? +avg(acc.w) : null, b: acc.b.length ? +avg(acc.b) : null };
   $('accW').textContent = RV.acc.w ?? '–';
   $('accB').textContent = RV.acc.b ?? '–';
+  // výkon v partii: odhad Elo podle přesnosti (jen když je spočítaná celá partie a strana zahrála aspoň 10 tahů mimo učebnici)
+  for (const c of ['w', 'b']) {
+    const own = RV.moves.filter((m, k) => m.color === c && classify(k + 1)?.cls !== 'book').length;
+    const p = full && full[c] != null && own >= 10 ? perfElo(full[c]) : null;
+    $(c === 'w' ? 'rvSubW' : 'rvSubB').innerHTML = p ? `přesnost<br><span class="rvp-perf" title="Odhad síly hry v téhle partii podle přesnosti">výkon ≈ ${p}</span>` : 'přesnost';
+  }
   $('rvCounts').innerHTML = Object.entries(CLS).map(([k, [sym, name]]) =>
     `<tr class="${cnt.w[k] || cnt.b[k] ? '' : 'zero'}"><td>${cnt.w[k] || 0}</td><td><span class="cls ${k}">${sym}</span> ${name}</td><td>${cnt.b[k] || 0}</td></tr>`).join('');
   const icon = v => (v === '–' ? '' : v >= 90 ? 'great' : v >= 75 ? 'good' : v >= 55 ? 'inaccuracy' : 'blunder');

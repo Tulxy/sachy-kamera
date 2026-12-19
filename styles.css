@@ -1138,3 +1138,5 @@ a, .card-head a { color: var(--accent); }
 .cc-row select { background: var(--panel2); color: #fff; border: 1px solid #363636; border-radius: 10px; padding: 9px 10px; font: inherit; }
 .cc-code { font: 700 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; background: var(--panel2); border: 1px dashed #444; border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; user-select: all; display: inline-block; }
 #ccMsg { margin-top: 8px; }
+
+.rvp-perf { color: #d4d4d4; font-weight: 600; white-space: nowrap; }
