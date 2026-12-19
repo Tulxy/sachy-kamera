@@ -1552,6 +1552,7 @@ function startOnline(g) {
   const me = g.white === uid ? 'w' : 'b';
   if (RV.active) { RV.active = false; RV.tok++; }
   hideInvite();
+  chalStarted();
   if (location.search.includes('hra=')) history.replaceState(null, '', location.pathname);
   const c = new Chess();
   for (const u of g.moves) c.move(uciObj(u));
@@ -1609,7 +1610,7 @@ function onOnlineRow(row) {
   OL.game = row;
   handleReactions(row);
   if (row.status === 'aborted') {
-    if (!$('invite').hidden) { hideInvite(); onlineMsg(row.reason === 'Výzva odmítnuta' ? 'Soupeř výzvu odmítl.' : 'Pozvánka byla zrušena.', ''); }
+    if (!$('invite').hidden) { hideInvite(); onlineMsg(row.reason === 'Výzva odmítnuta' ? 'Soupeř výzvu odmítl.' : 'Pozvánka byla zrušena.', ''); chalEnded(row.reason === 'Výzva odmítnuta'); }
     else if (G.engine === 'online' && inGame()) endGame('Partie zrušena', row.reason || 'Soupeř partii zrušil');
     stopWatch();
     return;
@@ -1725,10 +1726,11 @@ $('copyLink').onclick = async () => {
   setTimeout(() => { $('copyLink').textContent = 'Kopírovat'; }, 2000);
 };
 $('shareLink').onclick = () => navigator.share?.({ title: 'Zahraj si se mnou šachy', text: `Kód hry: ${OL.game?.code}`, url: $('inviteLink').value }).catch(() => {});
-$('cancelInvite').onclick = async () => {
-  if (OL.game) { try { await online.action(OL.game.id, 'cancel'); } catch { /* nic */ } }
-  stopWatch(); OL.game = null; hideInvite();
-};
+$('cancelInvite').onclick = cancelOutgoing;
+async function cancelOutgoing() {
+  if (OL.game?.status === 'waiting') { try { await online.action(OL.game.id, 'cancel'); } catch { /* nic */ } }
+  stopWatch(); OL.game = null; hideInvite(); CH.out = null; renderOutBar();
+}
 
 // Pozvánka z odkazu (?hra=KÓD)
 function checkInviteLink() {
@@ -1758,6 +1760,7 @@ function socialStart(user) {
 function socialStop() {
   if (PL.stop) PL.stop();
   Object.assign(PL, { me: null, fr: null, ladder: null, chal: [], stop: null, ratings: null, op: null, seen: new Set() });
+  renderHomeFriends();
   $('plOff').hidden = false; $('plIn').hidden = true;
   renderChallengeBar(); renderBadge();
 }
@@ -1816,7 +1819,7 @@ function renderChallengeBar() {
   if (!bar.hidden) bar.innerHTML = `${ICON.swords}<span>${chalText(c)}</span>${chalButtons(c)}`;
 }
 async function acceptChallenge(code) {
-  if (inGame()) { alert('Nejdřív dohraj nebo vzdej rozehranou partii.'); return; }
+  if (inGame()) { toast('Nejdřív dohraj nebo vzdej rozehranou partii.', 'err'); return; }
   if (RV.active) closeReview();
   await onlineJoin(code);
   if (G.engine !== 'online' || !inGame()) { showTab('game'); }
@@ -1835,6 +1838,7 @@ function renderFriends() {
   let html = '';
   if (fr.incoming.length) html += '<h3>Žádosti o přátelství</h3>' + fr.incoming.map(p => friendRow(p,
     `<button class="btn green" data-facc="${esc(p.id)}">Přijmout</button><button class="btn subtle" data-fdec="${esc(p.id)}">✕</button>`)).join('');
+  renderHomeFriends();
   html += `<h3>Přátelé (${fr.friends.length})</h3>`;
   html += fr.friends.length ? fr.friends.map(p => friendRow(p,
     `<button class="btn green" data-vs="${esc(p.id)}" data-name="${esc(p.username)}">Vyzvat</button><button class="btn subtle" data-frem="${esc(p.id)}" data-name="${esc(p.username)}" title="Odebrat z přátel">✕</button>`)).join('')
@@ -1898,11 +1902,7 @@ async function friendAction(e, msg) {
       else if (b.dataset.frem) { if (!confirm(`Odebrat ${b.dataset.name}?`)) return; await social.friendRemove(b.dataset.frem); }
       else if (b.dataset.addf) { const r = await social.friendRequest(b.dataset.addf); plMsg(msg, r === 'accepted' ? 'Teď jste přátelé.' : 'Žádost o přátelství odeslána.', 'ok'); }
       else if (b.dataset.vs) {
-        if (inGame()) { plMsg(msg, 'Nejdřív dohraj rozehranou partii.'); return; }
-        if (!$('invite').hidden) { plMsg(msg, 'Už máš otevřenou pozvánku – nejdřív ji zruš.'); return; }
-        if (RV.active) closeReview();
-        cfg.engine = 'online'; updateSetup(); showTab('game');
-        await onlineCreate({ id: b.dataset.vs, username: b.dataset.name });
+        openChallenge(b.dataset.vs);
         return;
       }
       await refreshSocial();
@@ -2093,6 +2093,7 @@ function qMode(t) {
 }
 function homeStart(kind) {
   if (inGame()) { go('#/hrat'); showTab('game'); return; }
+  if (kind === 'friend') { openChallenge(); return; }
   if (G.phase !== 'setup' && $('invite').hidden) toSetup();
   if (kind === 'friend') cfg.engine = 'online';
   else if (kind === 'bot' || kind === 'coach') {
@@ -2316,6 +2317,146 @@ async function coachHint() {
   } catch { COACH.hintText = 'Nápověda teď není k dispozici (Stockfish se nenačetl).'; renderCoach(); }
 }
 
+
+// ================================================================ výzva příteli (okno) + oznámení
+const CH = { friend: null, time: null, color: null, rated: true, out: null };
+function toast(text, kind = '') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind;
+  t.innerHTML = text;
+  $('toasts').appendChild(t);
+  setTimeout(() => t.classList.add('out'), 3800);
+  setTimeout(() => t.remove(), 4300);
+}
+function openChallenge(friendId = null) {
+  if (!account.currentUser()) { go('#/profil'); accMsg('Pro hru s přítelem se přihlas nebo zaregistruj.', 'ok'); return; }
+  if (inGame()) { toast('Nejdřív dohraj nebo vzdej rozehranou partii.', 'err'); return; }
+  if (CH.out && OL.game?.status === 'waiting') { showChalWait(); $('chalDlg').showModal(); return; }
+  Object.assign(CH, { friend: friendId, time: CH.time || cfg.time, color: CH.color || cfg.color, rated: cfg.rated !== false });
+  $('chalSearch').value = '';
+  $('chalMsg').textContent = '';
+  $('chalPick').hidden = false; $('chalWait').hidden = true;
+  $('chalTitle').textContent = 'Vyzvat přítele';
+  renderChalPick();
+  $('chalDlg').showModal();
+  if (!friendId && matchMedia('(pointer: fine)').matches) $('chalSearch').focus();
+  refreshSocial().then(() => { if ($('chalDlg').open && !$('chalPick').hidden) renderChalFriends(); });
+}
+function renderChalFriends() {
+  const list = PL.fr?.friends || [], q = $('chalSearch').value.trim().toLowerCase();
+  if (!CH.friend && list.length === 1) CH.friend = list[0].id;    // jediný přítel – rovnou vybraný
+  const shown = list.filter(p => !q || p.username.toLowerCase().includes(q));
+  $('chalFriends').innerHTML = !PL.fr ? '<p class="muted small"><span class="spinner sm"></span> Načítám přátele…</p>'
+    : !list.length ? `<div class="empty-friends"><p>Zatím nemáš žádné přátele.</p><form id="chalAdd" class="row join"><input id="chalAddIn" maxlength="20" placeholder="Přezdívka kamaráda" autocomplete="off" spellcheck="false"><button class="btn green" type="submit">Přidat</button></form><p class="muted small">Až žádost přijme, můžeš ho vyzvat. Nebo mu pošli odkaz níže.</p></div>`
+    : !shown.length ? '<p class="muted small">Nikdo takový mezi přáteli.</p>'
+    : shown.map(p => `<button type="button" class="pick ${CH.friend === p.id ? 'on' : ''}" data-pick="${esc(p.id)}">
+        <span class="pav">${initial(p.username)}</span><span class="pn"><b>${esc(p.username)}</b><small>${p.rating} · ${plural(p.games, 'partie', 'partie', 'partií')}</small></span><span class="check"></span></button>`).join('');
+  const f = $('chalAdd');
+  if (f) f.onsubmit = async e => {
+    e.preventDefault();
+    const name = $('chalAddIn').value.trim();
+    if (!name) return;
+    try { const r = await social.friendRequest(name); toast(r === 'accepted' ? `${esc(name)} je teď tvůj přítel.` : `Žádost odeslána hráči ${esc(name)}.`, 'ok'); await refreshSocial(); renderChalFriends(); }
+    catch (err) { $('chalMsg').textContent = social.errorText(err); $('chalMsg').className = 'small err'; }
+  };
+  const sel = list.find(p => p.id === CH.friend);
+  $('chalSend').disabled = !sel;
+  $('chalSend').textContent = sel ? `Vyzvat ${sel.username}` : 'Vyber přítele';
+}
+function renderChalPick() {
+  renderChalFriends();
+  document.querySelectorAll('#chalTimes button').forEach(b => b.classList.toggle('on', b.dataset.ct === CH.time));
+  document.querySelectorAll('#chalColor button').forEach(b => b.classList.toggle('on', b.dataset.cc === CH.color));
+  $('chalRated').checked = CH.rated;
+  updateKings();
+}
+async function sendChallenge() {
+  const p = PL.fr?.friends.find(x => x.id === CH.friend);
+  if (!p) return;
+  if (inGame()) { toast('Nejdřív dohraj nebo vzdej rozehranou partii.', 'err'); return; }
+  $('chalSend').disabled = true;
+  try {
+    if (OL.game?.status === 'waiting') await cancelOutgoing();
+    if (RV.active) closeReview();
+    if (G.phase !== 'setup') toSetup();
+    Object.assign(cfg, { engine: 'online', time: CH.time, color: CH.color, rated: CH.rated });
+    updateSetup();
+    const g = await online.create(CH.color, CH.time, myName(), CH.rated, p.id);
+    showInvite(g, p.username);
+    CH.out = { name: p.username, g };
+    showChalWait();
+  } catch (e) { $('chalMsg').textContent = online.errorText(e); $('chalMsg').className = 'small err'; $('chalSend').disabled = false; }
+}
+function showChalWait() {
+  const o = CH.out;
+  if (!o) return;
+  const g = OL.game || o.g, me = account.currentUser()?.id;
+  const col = g.white === me ? 'bílými' : g.black === me ? 'černými' : 'náhodnou barvou';
+  $('chalTitle').textContent = 'Výzva odeslána';
+  $('chalPick').hidden = true; $('chalWait').hidden = false;
+  $('chalWaitAv').textContent = o.name[0].toUpperCase();
+  $('chalWaitName').textContent = o.name;
+  $('chalWaitInfo').textContent = `${tcLabel(g.time_control)} · ${MODE_INFO[qMode(g.time_control)][0]} · hraješ ${col} · ${g.rated ? 'hodnocená' : 'přátelská'}`;
+  $('chalWaitText').textContent = `Čekám, až ${o.name} výzvu přijme…`;
+  renderOutBar();
+}
+function renderOutBar() {
+  const bar = $('outBar'), o = CH.out;
+  bar.hidden = !o || $('chalDlg').open || OL.game?.status !== 'waiting';
+  if (!bar.hidden) bar.innerHTML = `<span class="spinner sm"></span><span>Čekám, až <b>${esc(o.name)}</b> přijme výzvu</span><button class="btn subtle" data-out="show">Zobrazit</button><button class="btn subtle" data-out="cancel">Zrušit</button>`;
+}
+function chalStarted() {
+  if (!CH.out) return;
+  toast(`${esc(CH.out.name)} přijal výzvu – hraje se!`, 'ok');
+  CH.out = null;
+  if ($('chalDlg').open) $('chalDlg').close();
+  renderOutBar();
+}
+function chalEnded(declined) {
+  if (!CH.out) return;
+  const name = CH.out.name;
+  CH.out = null;
+  if ($('chalDlg').open) $('chalDlg').close();
+  renderOutBar();
+  if (declined) toast(`${esc(name)} výzvu odmítl.`, 'err');
+}
+function buildChallengeDialog() {
+  const dlg = $('chalDlg');
+  $('chalTimes').innerHTML = TIMES.map(([id, label, sub]) => `<button type="button" data-ct="${id}">${label}<small>${sub}</small></button>`).join('');
+  $('chalTimes').onclick = e => { const b = e.target.closest('[data-ct]'); if (b) { CH.time = b.dataset.ct; renderChalPick(); } };
+  $('chalColor').onclick = e => { const b = e.target.closest('[data-cc]'); if (b) { CH.color = b.dataset.cc; renderChalPick(); } };
+  $('chalRated').onchange = e => { CH.rated = e.target.checked; };
+  $('chalFriends').onclick = e => { const b = e.target.closest('[data-pick]'); if (b) { CH.friend = b.dataset.pick; renderChalFriends(); } };
+  $('chalSearch').oninput = renderChalFriends;
+  $('chalSend').onclick = sendChallenge;
+  $('chalClose').onclick = () => dlg.close();
+  $('chalHide').onclick = () => dlg.close();
+  $('chalCancel').onclick = async () => { await cancelOutgoing(); dlg.close(); toast('Výzva zrušena.'); };
+  $('chalLink').onclick = () => {
+    dlg.close();
+    if (G.phase !== 'setup' && !inGame()) toSetup();
+    cfg.engine = 'online'; updateSetup(); go('#/hrat'); showTab('game');
+    onlineCreate();
+  };
+  dlg.addEventListener('close', renderOutBar);
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // klik mimo okno
+  $('outBar').onclick = e => {
+    const b = e.target.closest('[data-out]');
+    if (!b) return;
+    if (b.dataset.out === 'show') { showChalWait(); dlg.showModal(); renderOutBar(); }
+    else cancelOutgoing().then(() => toast('Výzva zrušena.'));
+  };
+  $('setupChallenge').onclick = () => openChallenge();
+  $('homeFriends').onclick = e => { const b = e.target.closest('[data-vs]'); if (b) openChallenge(b.dataset.vs); };
+}
+function renderHomeFriends() {
+  const fr = PL.fr?.friends || [];
+  $('homeFriendsCard').hidden = !PL.me;
+  $('homeFriends').innerHTML = fr.length ? fr.slice(0, 6).map(p => `<div class="prow" data-user="${esc(p.username)}"><div class="pav">${initial(p.username)}</div>
+      <div class="pn"><b>${esc(p.username)}</b><small>${p.rating}</small></div><button class="btn green" data-vs="${esc(p.id)}">${ICON.swords}Vyzvat</button></div>`).join('')
+    : '<p class="muted small">Přidej kamarády podle přezdívky a vyzývej je na partii. <a href="#/profil/pratele">Přidat přítele ›</a></p>';
+}
+
 // ================================================================ PGN
 function gamePgn(c, white, black, result) {
   const pg = new Chess();
@@ -2390,6 +2531,7 @@ buildSetup();
 buildPlayers();
 buildChallenges();
 buildPages();
+buildChallengeDialog();
 buildAccount();
 setPhase('setup');
 if ('speechSynthesis' in window) speechSynthesis.getVoices();

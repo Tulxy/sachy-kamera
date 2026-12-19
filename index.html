@@ -57,6 +57,10 @@
           <div class="card-head"><h2>Poslední partie</h2><a href="#/profil/partie">Všechny ›</a></div>
           <div id="homeGames" class="history"></div>
         </div>
+        <div class="card" id="homeFriendsCard" hidden>
+          <div class="card-head"><h2>Přátelé</h2><a href="#/profil/pratele">Spravovat ›</a></div>
+          <div id="homeFriends" class="plist"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -155,7 +159,7 @@
           </div>
           <div id="onlineMsg" class="small"></div>
           <label class="field rated-row"><input type="checkbox" id="ratedChk"> Hodnocená partie <span class="muted small">(výhra přidá rating, prohra ubere)</span></label>
-          <p class="muted small">Kamaráda můžeš vyzvat i přímo – stránka <b>Profil</b> → Přátelé → Vyzvat.</p>
+          <button class="btn" id="setupChallenge" type="button">Vyzvat přítele z aplikace</button>
         </div>
 
         <div id="invite" hidden>
@@ -396,6 +400,39 @@
   </div>
 </section>
 </main>
+
+<div id="outBar" class="out-bar" hidden></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<dialog id="chalDlg" class="sheet">
+  <div class="sheet-head"><h2 id="chalTitle">Vyzvat přítele</h2><button class="icon-btn" id="chalClose" type="button" title="Zavřít"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="chalPick">
+    <input id="chalSearch" placeholder="Hledat mezi přáteli" autocomplete="off" spellcheck="false">
+    <div id="chalFriends" class="chal-friends"></div>
+    <h3>Tempo</h3>
+    <div class="chips" id="chalTimes"></div>
+    <h3>Hraješ za</h3>
+    <div class="seg colors" id="chalColor">
+      <button type="button" data-cc="w" title="Bílé"><span class="ck w"></span></button>
+      <button type="button" data-cc="random" title="Náhodně">?</button>
+      <button type="button" data-cc="b" title="Černé"><span class="ck b"></span></button>
+    </div>
+    <label class="toggle card-toggle"><input type="checkbox" id="chalRated"><span></span><div><b>Hodnocená partie</b><small>Výhra přidá rating, prohra ubere. Přátelská partie rating nemění.</small></div></label>
+    <div id="chalMsg" class="small"></div>
+    <button class="btn green big" id="chalSend" type="button" disabled>Poslat výzvu</button>
+    <button class="btn subtle" id="chalLink" type="button">Kamarád tu ještě není? Pošli mu odkaz</button>
+  </div>
+  <div id="chalWait" hidden>
+    <div class="wait-card">
+      <div class="big-avatar" id="chalWaitAv">?</div>
+      <div class="wait-name" id="chalWaitName"></div>
+      <div class="muted small" id="chalWaitInfo"></div>
+      <div class="waiting"><span class="spinner"></span><span id="chalWaitText">Čekám, až výzvu přijme…</span></div>
+    </div>
+    <button class="btn big" id="chalHide" type="button">Čekat na pozadí</button>
+    <button class="btn subtle" id="chalCancel" type="button">Zrušit výzvu</button>
+  </div>
+</dialog>
 
 <script type="module" src="app.js"></script>
 </body>
