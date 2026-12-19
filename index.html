@@ -44,6 +44,7 @@
           <button class="mbtn" data-start="friend"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg></span><span><b>Hrát s přítelem</b><small>Pozvánka odkazem nebo výzva příteli</small></span></button>
           <button class="mbtn" data-start="bot"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h0M15 13h0" stroke-width="2.6"/><path d="M9.5 16.5h5"/></svg></span><span><b>Hrát s počítačem</b><small>Od začátečníka po Stockfish</small></span></button>
           <button class="mbtn" data-start="coach"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg></span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
+          <button class="mbtn" data-tri="1"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/><path d="M12 12V3M12 12l8 4.5M12 12l-8 4.5" opacity=".55"/></svg></span><span><b>Šachy pro 3 hráče</b><small>Šestiúhelníková deska: boti, u jedné desky i online</small></span></button>
           <button class="mbtn" data-start="human"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5M10.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/></svg></span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
           <button class="mbtn" data-start="board"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
           <button class="mbtn" data-train="puzzles"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg></span><span><b>Úlohy a trénink</b><small>Najdi nejlepší tah, nauč se zahájení</small></span></button>
@@ -125,6 +126,7 @@
           <button data-engine="human">Dva hráči</button>
           <button data-engine="online">Online</button>
         </div>
+        <button class="tri-link" data-tri="1" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/></svg>Šachy pro 3 hráče <span>›</span></button>
         <div id="botBox" hidden>
           <div class="bot-hero" id="botHero"></div>
           <div id="botList" class="bot-list"></div>
@@ -477,11 +479,93 @@
   </div>
 </section>
 
+<section class="view" data-view="tri" hidden>
+  <svg class="tri-defs" aria-hidden="true"><filter id="triRed" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.95 0 0 0 0  0 0.28 0 0 0  0 0 0.26 0 0  0 0 0 1 0"/></filter></svg>
+  <div class="tri-page">
+    <div class="tri-board-col">
+      <div class="tri-wrap">
+        <svg id="triBoard" class="tri-board" viewBox="-114 -114 228 228" role="img" aria-label="Šachovnice pro tři hráče"></svg>
+        <div id="triResult" class="result" hidden>
+          <div class="result-card">
+            <div class="result-title" id="triResTitle"></div>
+            <div class="result-sub" id="triResSub"></div>
+            <ol class="tri-places" id="triPlaces"></ol>
+            <button class="btn green" id="triResNew">Nová hra</button>
+            <button class="btn subtle" id="triResClose">Zobrazit desku</button>
+          </div>
+        </div>
+      </div>
+      <div class="tri-players" id="triPlayers"></div>
+    </div>
+
+    <aside class="tri-side">
+      <div class="card" id="triSetup">
+        <h2>Šachy pro 3 hráče</h2>
+        <p class="muted small tri-rules">Deska má 96 polí, každý hráč má svou třetinu. Táhne Bílý, Červený, Černý. Věže, střelci i dámy jdou přes střed dál do území soupeřů. Kdo dostane mat (nebo nemá kam táhnout), vypadává a jeho figury zmizí. Vyhrává poslední hráč na desce.</p>
+        <div class="seg" id="triModeSeg">
+          <button data-tm="bot">Boti</button>
+          <button data-tm="local">U jedné desky</button>
+          <button data-tm="online">Online</button>
+        </div>
+
+        <div data-tbox="bot">
+          <h3>Hraješ za</h3>
+          <div class="seg" id="triSeatSeg"></div>
+          <h3>Soupeři</h3>
+          <div class="tri-bots" id="triBots"></div>
+        </div>
+
+        <div data-tbox="local">
+          <h3>Hráči</h3>
+          <div class="tri-names" id="triNames"></div>
+          <label class="toggle"><input type="checkbox" id="triRotate"><span></span>Otáčet desku k hráči na tahu</label>
+        </div>
+
+        <h3>Čas</h3>
+        <div class="chips" id="triTimes"></div>
+
+        <div data-tbox="online">
+          <label class="toggle"><input type="checkbox" id="triRated"><span></span>Hodnocená partie <span class="muted small">(rating „3 hráči“)</span></label>
+          <button class="btn green big" id="triSeek">Najít dva soupeře</button>
+          <button class="btn tri-wide" id="triCreate">Vytvořit hru pro přátele (kód a odkaz)</button>
+          <h3>Máš kód od kamaráda?</h3>
+          <div class="row join">
+            <input id="triCode" placeholder="Např. 4F2A9C" maxlength="6" autocomplete="off" spellcheck="false">
+            <button class="btn green" id="triJoin">Připojit se</button>
+          </div>
+          <div id="triOnMsg" class="small"></div>
+        </div>
+
+        <button class="btn green big" id="triStart">Začít hru</button>
+      </div>
+
+      <div class="card" id="triWait" hidden>
+        <h2 id="triWaitTitle">Čeká se na hráče</h2>
+        <div class="invite-code" id="triWaitCode"></div>
+        <p class="muted small" id="triWaitHint"></p>
+        <div class="row join"><input id="triWaitLink" readonly><button class="btn" id="triCopy">Kopírovat</button></div>
+        <div class="tri-seats" id="triSeats"></div>
+        <button class="btn subtle tri-wide" id="triLeave">Zrušit</button>
+      </div>
+
+      <div class="card" id="triGame" hidden>
+        <div class="tri-status" id="triStatus"></div>
+        <div class="tri-moves" id="triMoves"></div>
+        <div class="tri-actions">
+          <button class="btn" id="triFlip">Otočit desku</button>
+          <button class="btn" id="triResign">Vzdát se</button>
+          <button class="btn subtle" id="triNew">Nová hra</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+
 <section class="view" data-view="ladder" hidden>
   <div class="page">
     <h1>Žebříčky</h1>
     <div class="seg" id="ladderMode">
-      <button data-lm="overall" class="on">Celkový</button><button data-lm="bullet">Bullet</button><button data-lm="blitz">Blitz</button><button data-lm="rapid">Rapid</button><button data-lm="classical">Klasika</button><button data-lm="puzzle">Úlohy</button>
+      <button data-lm="overall" class="on">Celkový</button><button data-lm="bullet">Bullet</button><button data-lm="blitz">Blitz</button><button data-lm="rapid">Rapid</button><button data-lm="classical">Klasika</button><button data-lm="tri">3 hráči</button><button data-lm="puzzle">Úlohy</button>
     </div>
     <div class="seg small-seg" id="ladderSeg">
       <button data-ld="all" class="on">Všichni</button><button data-ld="friends">Přátelé</button>

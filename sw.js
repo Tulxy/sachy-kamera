@@ -1,7 +1,7 @@
 // sw.js – díky němu aplikace funguje i offline a bez spuštěného serveru
-const CACHE = 'sachy-v28';
+const CACHE = 'sachy-v29';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'app.js', 'vision.js', 'engines.js', 'engine.js', 'account.js', 'config.js', 'online.js', 'social.js',
+  './', 'index.html', 'styles.css', 'app.js', 'vision.js', 'engines.js', 'engine.js', 'account.js', 'config.js', 'online.js', 'social.js', 'tri.js', 'tri-bot.js', 'tri-ui.js',
   'manifest.webmanifest', 'boards/ice.svg', 'icon.svg', 'icon-192.png', 'icon-512.png',
 ];
 

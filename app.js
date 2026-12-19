@@ -5,6 +5,7 @@ import * as account from './account.js';
 import * as online from './online.js';
 import * as social from './social.js';
 import { SUPABASE_URL } from './config.js';
+import { initTri, triShown, triResume } from './tri-ui.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1950,6 +1951,7 @@ function socialStart(user) {
   refreshSocial();
   loadMyRatings();
   PL.stop = social.watchChallenges(user.id, refreshSocial);
+  triResume();
 }
 function socialStop() {
   if (PL.stop) PL.stop();
@@ -2121,11 +2123,12 @@ function buildChallenges() {
 }
 
 // ================================================================ stránky: Domů, Hrát, Profil, Žebříčky, profil hráče
-const ROUTES = { '': 'home', hrat: 'play', trenink: 'train', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
-const VIEW_HASH = { home: '#/', play: '#/hrat', train: '#/trenink', profile: '#/profil', ladder: '#/zebricky' };
+const ROUTES = { '': 'home', hrat: 'play', tri: 'tri', trenink: 'train', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
+const VIEW_HASH = { home: '#/', play: '#/hrat', tri: '#/tri', train: '#/trenink', profile: '#/profil', ladder: '#/zebricky' };
 const PROF_SUB = { '': 'overview', partie: 'games', statistiky: 'stats', uspechy: 'ach', pratele: 'friends' };
 const PROF_HASH = { overview: '#/profil', games: '#/profil/partie', stats: '#/profil/statistiky', ach: '#/profil/uspechy', friends: '#/profil/pratele' };
-const MODE_INFO = { overall: ['Celkový', ICON.trophy], bullet: ['Bullet', ICON.bolt], blitz: ['Blitz', ICON.flame], rapid: ['Rapid', ICON.clock], classical: ['Klasika', ICON.hourglass] };
+const MODE_INFO = { overall: ['Celkový', ICON.trophy], bullet: ['Bullet', ICON.bolt], blitz: ['Blitz', ICON.flame], rapid: ['Rapid', ICON.clock], classical: ['Klasika', ICON.hourglass],
+  tri: ['3 hráči', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/><path d="M12 12V3M12 12l8 4.5M12 12l-8 4.5" opacity=".55"/></svg>'] };
 const view = () => document.body.dataset.view;
 const signedDelta = d => (d >= 0 ? '+' + d : '−' + -d);
 function go(h) {
@@ -2142,7 +2145,7 @@ function showView(v, sub = '') {
   const prev = view();
   document.body.dataset.view = v;
   document.querySelectorAll('.view').forEach(s => { s.hidden = s.dataset.view !== v; });
-  document.querySelectorAll('#appnav button').forEach(b => b.classList.toggle('active', b.dataset.view === (v === 'player' ? 'ladder' : v)));
+  document.querySelectorAll('#appnav button').forEach(b => b.classList.toggle('active', b.dataset.view === (v === 'player' ? 'ladder' : v === 'tri' ? 'play' : v)));
   if (v !== prev) window.scrollTo(0, 0);
   if (v === 'home') { renderHome(); if (HIST.stale) loadHistory(); if (PL.me) { refreshSocial(); loadMyRatings(); } }
   if (v === 'profile') { setProfTab(PROF_SUB[sub] || 'overview'); if (HIST.stale) loadHistory(); if (PL.me) { refreshSocial(); loadProfile(); loadMyRatings(); } }
@@ -2150,6 +2153,7 @@ function showView(v, sub = '') {
   if (v === 'player') openPlayer(sub);
   if (v === 'play') placeVideo();
   if (v === 'train') showTrain(sub);
+  if (v === 'tri' || prev === 'tri') triShown(v === 'tri');
   if (v !== 'train') TR.shown = false;
   renderChallengeBar();
 }
@@ -3449,7 +3453,7 @@ function achContext() {
     bestAcc: accs.length ? Math.max(...accs) : 0,
     online: g.filter(r => r.opponent === 'online').length, onlineWins: g.filter(r => r.opponent === 'online' && r.player_result === 'win').length,
     puzzles: Math.max(PL.me?.puzzles_won || 0, PZ.local.won), openings: OPENINGS.filter(o => opMastered(o.id)).length,
-    peak: PL.me?.peak_rating || 0, modes: (PL.ratings || []).filter(r => r.games > 0).length, friends: PL.fr?.friends?.length || 0,
+    peak: PL.me?.peak_rating || 0, modes: (PL.ratings || []).filter(r => r.games > 0 && r.mode !== 'tri').length, friends: PL.fr?.friends?.length || 0,
   };
 }
 function achState() {
@@ -3603,6 +3607,11 @@ buildSetup();
 buildPlayers();
 buildChallenges();
 buildPages(); buildTrain(); buildAvatarDlg();
+initTri({
+  $, esc, cfg, THEMES, TIMES, pieceUrl, tone, fmt, go, tcLabel, signedDelta, loadMyRatings,
+  myId: () => account.currentUser()?.id || null,
+  myName: () => PL.me?.username || (account.currentUser() && account.displayName(account.currentUser())) || '',
+});
 buildChallengeDialog();
 buildAccount();
 setPhase('setup');

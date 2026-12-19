@@ -55,6 +55,10 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
   má každý vlastní rating a k tomu jeden celkový; žebříček pro každý mód i celkový, všichni / přátelé.
 - **Hra s trenérem:** trenér komentuje každý tvůj tah, upozorní, co soupeř hrozí, poradí lepší tah,
   dá nápovědu (nejdřív jakou figurkou, pak přesný tah) a po chybě nabídne vzít tah zpět.
+- **Šachy pro 3 hráče** (Domů → *Šachy pro 3 hráče*, adresa `#/tri`): šestiúhelníková deska s 96 poli, táhne Bílý, Červený, Černý.
+  Kdo dostane mat (nebo nemá tah), vypadává a jeho figury zmizí, vyhrává poslední hráč. Hrát jde proti dvěma botům (4 úrovně),
+  ve třech u jedné desky nebo online (rychlé hledání dvou soupeřů, nebo hra s kódem / odkazem `?tri=KÓD` pro přátele).
+  Hodnocené online partie mají vlastní rating „3 hráči“ a žebříček. Pravidla jsou v `tri.js`, bot v `tri-bot.js` (Web Worker).
 - **Emoji reakce** v online partii (👍 👏 😂 😮 🔥 🤝 …) – soupeři se ukážou u jeho jména.
 - Soupeř: **16 botů** s vlastním avatarem, stylem hry (útočný, obranný, poziční, taktik, chaotický) a hláškami (~250–3000 Elo, od Pepíka po Titána); u každého bilance, korunka za první výhru a hvězdičky (★ výhra, ★★ bez nápovědy, ★★★ navíc bez vracení tahů) nebo **Stockfish** (8 úrovní)
 - **Dva hráči:** hrajete spolu na skutečné šachovnici (nebo na obrazovce), aplikace jen zapisuje tahy obou,

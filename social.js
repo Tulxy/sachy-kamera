@@ -27,7 +27,7 @@ export const puzzleLeaderboard = () => q(client().from('profiles').select(FIELDS
   .gt('puzzles', 0).order('puzzle_rating', { ascending: false }).limit(100));
 
 // rating podle módu (bullet / blitz / rapid / classical) a jeho historie pro graf
-export const MODES = ['bullet', 'blitz', 'rapid', 'classical'];
+export const MODES = ['bullet', 'blitz', 'rapid', 'classical', 'tri'];   // tri = šachy pro 3 hráče
 export const ratingsOf = userId => q(client().from('ratings').select('mode, rating, peak, games, wins, draws, losses').eq('user_id', userId));
 export const ratingHistory = (userId, mode) => q(client().from('rating_history').select('rating, created_at')
   .eq('user_id', userId).eq('mode', mode).order('created_at', { ascending: true }).limit(300));

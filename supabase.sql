@@ -952,3 +952,247 @@ create policy "avatars own delete" on storage.objects for delete to authenticate
 -- rating úloh začíná na 800 (nejlehčí úlohy na lichess mají kolem 800)
 alter table public.profiles alter column puzzle_rating set default 800;
 alter table public.profiles alter column puzzle_peak set default 800;
+
+-- =====================================================================
+-- Šachy pro 3 hráče online (tri.js). Tahy přepočítávají klienti všech tří hráčů;
+-- server hlídá, kdo smí táhnout, pořadí tahů, čas a hodnocení (mód 'tri').
+-- =====================================================================
+alter table public.ratings drop constraint if exists ratings_mode_check;
+alter table public.ratings add constraint ratings_mode_check check (mode in ('bullet', 'blitz', 'rapid', 'classical', 'tri'));
+alter table public.rating_history drop constraint if exists rating_history_mode_check;
+alter table public.rating_history add constraint rating_history_mode_check check (mode in ('overall', 'bullet', 'blitz', 'rapid', 'classical', 'tri'));
+
+create table if not exists public.tri_games (
+  id           uuid primary key default gen_random_uuid(),
+  code         text not null unique default upper(substr(md5(gen_random_uuid()::text), 1, 6)),
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  creator      uuid not null references auth.users (id) on delete cascade,
+  players      uuid[] not null default array[null, null, null]::uuid[] check (cardinality(players) = 3),
+  names        text[] not null default array[null, null, null]::text[] check (cardinality(names) = 3),
+  ratings      integer[] not null default array[null, null, null]::integer[] check (cardinality(ratings) = 3),
+  deltas       integer[] check (deltas is null or cardinality(deltas) = 3),
+  time_control text not null check (time_control ~ '^(none|[0-9]{1,3}\+[0-9]{1,3})$'),
+  base_ms      integer,
+  inc_ms       integer not null default 0,
+  clocks       integer[] check (clocks is null or cardinality(clocks) = 3),
+  moves        text[] not null default '{}' check (cardinality(moves) <= 3000),
+  last_move_at timestamptz,
+  turn         smallint not null default 0 check (turn between 0 and 2),
+  alive        boolean[] not null default array[true, true, true] check (cardinality(alive) = 3),
+  places       smallint[] check (places is null or cardinality(places) = 3),
+  status       text not null default 'waiting' check (status in ('waiting', 'active', 'finished', 'aborted')),
+  reason       text check (char_length(reason) <= 100),
+  rated        boolean not null default true,
+  seek         boolean not null default false
+);
+alter table public.tri_games enable row level security;
+drop policy if exists "tri: hráči a čekající hry" on public.tri_games;
+create policy "tri: hráči a čekající hry" on public.tri_games for select to authenticated
+  using ((select auth.uid()) = any (players) or (select auth.uid()) = creator or status = 'waiting');
+revoke all on public.tri_games from anon, authenticated;
+grant select on public.tri_games to authenticated;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'tri_games') then
+    alter publication supabase_realtime add table public.tri_games;
+  end if;
+end $$;
+
+create or replace function public.tri_rating(p_user uuid) returns integer
+language sql stable security definer set search_path = public as $$
+  select coalesce((select rating from ratings where user_id = p_user and mode = 'tri'), 400) $$;
+revoke all on function public.tri_rating(uuid) from public, anon, authenticated;
+
+-- vsadí volajícího na náhodné volné místo; se třetím hráčem hra začíná
+create or replace function public.tri_seat(p_id uuid, p_name text) returns public.tri_games
+language plpgsql security definer set search_path = public as $$
+declare g public.tri_games; me public.profiles; free int[]; s int;
+begin
+  select * into g from tri_games where id = p_id for update;
+  if not found then raise exception 'not_found'; end if;
+  if auth.uid() = any (g.players) then return g; end if;
+  if g.status <> 'waiting' then raise exception 'not_waiting'; end if;
+  me := ensure_profile(p_name);
+  select array_agg(i) into free from generate_subscripts(g.players, 1) i where g.players[i] is null;
+  if free is null then raise exception 'not_waiting'; end if;
+  s := free[1 + floor(random() * cardinality(free))::int];
+  g.players[s] := auth.uid(); g.names[s] := me.username; g.ratings[s] := tri_rating(auth.uid());
+  update tri_games set players = g.players, names = g.names, ratings = g.ratings, updated_at = now(),
+    status = case when cardinality(free) = 1 then 'active' else 'waiting' end,
+    last_move_at = case when cardinality(free) = 1 then now() else null end
+   where id = p_id returning * into g;
+  return g;
+end $$;
+revoke all on function public.tri_seat(uuid, text) from public, anon, authenticated;
+
+create or replace function public.tri_create(p_time text, p_name text, p_rated boolean default true)
+returns public.tri_games language plpgsql security definer set search_path = public as $$
+declare g public.tri_games; b int; i int;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_time is null or p_time !~ '^(none|[0-9]{1,3}\+[0-9]{1,3})$' then raise exception 'bad_time'; end if;
+  perform ensure_profile(p_name);
+  update tri_games set status = 'aborted', updated_at = now() where creator = auth.uid() and status = 'waiting';
+  b := case when p_time = 'none' then null else split_part(p_time, '+', 1)::int * 60000 end;
+  if b = 0 then raise exception 'bad_time'; end if;
+  i := case when p_time = 'none' then 0 else split_part(p_time, '+', 2)::int * 1000 end;
+  insert into tri_games (creator, time_control, base_ms, inc_ms, clocks, rated)
+  values (auth.uid(), p_time, b, i, case when b is null then null else array[b, b, b] end, coalesce(p_rated, true))
+  returning * into g;
+  return tri_seat(g.id, p_name);
+end $$;
+revoke all on function public.tri_create(text, text, boolean) from public, anon;
+grant execute on function public.tri_create(text, text, boolean) to authenticated;
+
+create or replace function public.tri_join(p_code text, p_name text)
+returns public.tri_games language plpgsql security definer set search_path = public as $$
+declare gid uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select id into gid from tri_games where code = upper(trim(p_code));
+  if gid is null then raise exception 'not_found'; end if;
+  return tri_seat(gid, p_name);
+end $$;
+revoke all on function public.tri_join(text, text) from public, anon;
+grant execute on function public.tri_join(text, text) to authenticated;
+
+-- rychlá hra: přidá se k čekající veřejné hře se stejným tempem (nejdřív k té nejplnější), jinak založí novou
+create or replace function public.tri_seek(p_time text, p_name text, p_rated boolean default true)
+returns public.tri_games language plpgsql security definer set search_path = public as $$
+declare g public.tri_games;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_time is null or p_time !~ '^(none|[0-9]{1,3}\+[0-9]{1,3})$' then raise exception 'bad_time'; end if;
+  select * into g from tri_games
+   where status = 'waiting' and seek and time_control = p_time and rated = coalesce(p_rated, true)
+     and not (auth.uid() = any (players)) and updated_at > now() - interval '15 minutes'
+   order by (select count(*) from unnest(players) x where x is null), created_at
+   limit 1 for update skip locked;
+  if found then
+    update tri_games set status = 'aborted', updated_at = now() where creator = auth.uid() and status = 'waiting';
+    return tri_seat(g.id, p_name);
+  end if;
+  g := tri_create(p_time, p_name, p_rated);
+  update tri_games set seek = true where id = g.id returning * into g;
+  return g;
+end $$;
+revoke all on function public.tri_seek(text, text, boolean) from public, anon;
+grant execute on function public.tri_seek(text, text, boolean) to authenticated;
+
+-- odchod z čekající hry (poslední hráč ji zruší)
+create or replace function public.tri_leave(p_id uuid)
+returns public.tri_games language plpgsql security definer set search_path = public as $$
+declare g public.tri_games; s int;
+begin
+  select * into g from tri_games where id = p_id for update;
+  if not found then raise exception 'not_found'; end if;
+  s := array_position(g.players, auth.uid());
+  if s is null or g.status <> 'waiting' then return g; end if;
+  g.players[s] := null; g.names[s] := null; g.ratings[s] := null;
+  update tri_games set players = g.players, names = g.names, ratings = g.ratings, updated_at = now(),
+    status = case when g.players[1] is null and g.players[2] is null and g.players[3] is null then 'aborted' else 'waiting' end
+   where id = p_id returning * into g;
+  return g;
+end $$;
+revoke all on function public.tri_leave(uuid) from public, anon;
+grant execute on function public.tri_leave(uuid) to authenticated;
+
+-- tah: „12-44“ (+ proměna q/r/b/n), vzdání „R<hráč>“ (jen sám za sebe), propadnutí času „T<hráč>“ (ověří server).
+-- Nový stav (kdo je na tahu, kdo ještě hraje, konečné pořadí) spočítá klient podle pravidel v tri.js.
+create or replace function public.tri_move(p_id uuid, p_ply integer, p_move text, p_turn integer, p_alive boolean[],
+  p_places smallint[] default null, p_reason text default null)
+returns public.tri_games language plpgsql security definer set search_path = public as $$
+declare g public.tri_games; s int; k int; el int; n int := 0;
+begin
+  select * into g from tri_games where id = p_id for update;
+  if not found then raise exception 'not_found'; end if;
+  s := array_position(g.players, auth.uid());
+  if s is null then raise exception 'not_player'; end if;
+  if g.status <> 'active' then raise exception 'not_active'; end if;
+  if p_ply is distinct from cardinality(g.moves) then raise exception 'out_of_sync'; end if;
+  el := coalesce((extract(epoch from now() - g.last_move_at) * 1000)::int, 0);
+  k := g.turn + 1;
+  if p_move ~ '^[0-9]{1,2}-[0-9]{1,2}[qrbn]?$' then
+    if k <> s or not g.alive[s] then raise exception 'not_your_turn'; end if;
+    if g.clocks is not null then
+      if g.clocks[s] - el <= 0 then raise exception 'flag'; end if;
+      g.clocks[s] := g.clocks[s] - el + g.inc_ms;
+    end if;
+    g.last_move_at := now();
+  elsif p_move = 'R' || (s - 1) then
+    if not g.alive[s] then raise exception 'not_active'; end if;
+    if k = s then
+      if g.clocks is not null then g.clocks[s] := greatest(0, g.clocks[s] - el); end if;
+      g.last_move_at := now();
+    end if;
+  elsif p_move = 'T' || (k - 1) then
+    if g.clocks is null or g.clocks[k] - el > 0 then raise exception 'not_flagged'; end if;
+    g.clocks[k] := 0; g.last_move_at := now();
+  else
+    raise exception 'bad_move';
+  end if;
+  -- nový stav: nikdo neožije, na tahu je hrající hráč, konec jen s pořadím
+  if p_alive is null or cardinality(p_alive) <> 3 or p_turn is null or p_turn not between 0 and 2 then raise exception 'bad_state'; end if;
+  for i in 1..3 loop
+    if p_alive[i] is null or (p_alive[i] and not g.alive[i]) then raise exception 'bad_state'; end if;
+    if p_alive[i] then n := n + 1; end if;
+  end loop;
+  -- kdo vzdal nebo propadl čas, vypadává; kdo táhl, hraje dál
+  if (p_move ~ '^R' and p_alive[s]) or (p_move ~ '^T' and p_alive[k]) or (p_move ~ '^[0-9]' and not p_alive[s]) then raise exception 'bad_state'; end if;
+  if p_places is null then
+    if n < 2 or not p_alive[p_turn + 1] then raise exception 'bad_state'; end if;
+    -- další na tahu: po tahu, propadnutí času nebo vzdání hráče na tahu první hrající za ním; jinak se nemění
+    if p_move ~ '^R' and k <> s then
+      if p_turn <> k - 1 then raise exception 'bad_state'; end if;
+    elsif p_turn <> (case when p_alive[k % 3 + 1] then k % 3 else (k + 1) % 3 end) then raise exception 'bad_state';
+    end if;
+  else
+    if cardinality(p_places) <> 3 or exists (select 1 from unnest(p_places) x where x is null or x not between 1 and 3) then raise exception 'bad_state'; end if;
+  end if;
+  update tri_games set moves = moves || p_move, clocks = g.clocks, last_move_at = g.last_move_at, turn = p_turn, alive = p_alive,
+    places = p_places, reason = left(p_reason, 100), updated_at = now(),
+    status = case when p_places is null then 'active' else 'finished' end
+   where id = p_id returning * into g;
+  return g;
+end $$;
+revoke all on function public.tri_move(uuid, integer, text, integer, boolean[], smallint[], text) from public, anon;
+grant execute on function public.tri_move(uuid, integer, text, integer, boolean[], smallint[], text) to authenticated;
+
+-- hodnocení: každý hráč se porovná s oběma soupeři podle pořadí (Elo po dvojicích, K 40 / 20 po 30 partiích, rozdělené na dva soupeře)
+create or replace function public.tri_rate() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r int[] := array[0, 0, 0]; g int[] := array[0, 0, 0]; d float[] := array[0, 0, 0]; di int[]; sc float; e float; ri int; gi int;
+begin
+  if new.status = 'finished' and old.status is distinct from 'finished' and new.rated and new.places is not null
+     and cardinality(new.moves) >= 3 and new.players[1] is not null and new.players[2] is not null and new.players[3] is not null
+     and new.players[1] <> new.players[2] and new.players[1] <> new.players[3] and new.players[2] <> new.players[3] then
+    insert into ratings (user_id, mode) select unnest(new.players), 'tri' on conflict do nothing;
+    for i in 1..3 loop
+      select rating, games into ri, gi from ratings where user_id = new.players[i] and mode = 'tri' for update;
+      r[i] := ri; g[i] := gi;
+    end loop;
+    for i in 1..3 loop
+      for j in 1..3 loop
+        if i <> j then
+          sc := case when new.places[i] < new.places[j] then 1 when new.places[i] = new.places[j] then 0.5 else 0 end;
+          e := 1 / (1 + power(10, (r[j] - r[i]) / 400.0));
+          d[i] := d[i] + (case when g[i] < 30 then 40 else 20 end) / 2.0 * (sc - e);
+        end if;
+      end loop;
+    end loop;
+    di := array[round(d[1])::int, round(d[2])::int, round(d[3])::int];
+    for i in 1..3 loop
+      update ratings set rating = greatest(100, rating + di[i]), peak = greatest(peak, rating + di[i]), games = games + 1,
+        wins = wins + (new.places[i] = 1 and (select count(*) from unnest(new.places) x where x = 1) = 1)::int,
+        draws = draws + (new.places[i] = 1 and (select count(*) from unnest(new.places) x where x = 1) > 1)::int,
+        losses = losses + (new.places[i] > 1)::int
+       where user_id = new.players[i] and mode = 'tri';
+      insert into rating_history (user_id, mode, rating) values (new.players[i], 'tri', greatest(100, r[i] + di[i]));
+    end loop;
+    new.ratings := r; new.deltas := di;
+  end if;
+  return new;
+end $$;
+revoke all on function public.tri_rate() from public, anon, authenticated;
+drop trigger if exists tri_rate on public.tri_games;
+create trigger tri_rate before update on public.tri_games for each row execute function public.tri_rate();

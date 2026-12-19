@@ -957,3 +957,91 @@ button.av-edit::after { content: ""; position: absolute; right: 4px; bottom: 4px
 .pz-sel select { background: var(--panel2); color: #fff; border: 1px solid #3c3a37; border-radius: 8px; padding: 9px 10px; font: inherit; font-weight: 600; }
 .pz-pick p { flex-basis: 100%; margin: 0; }
 .pz-icon .ck { border-radius: 12px; background-size: 82%; background-color: #3a3835; } .pz-icon .ck.b { background-color: #d9d6d0; }
+
+/* ================= šachy pro 3 hráče ================= */
+.tri-page { max-width: 1240px; margin: 0 auto; padding: 22px 28px 50px; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; align-items: start; }
+.tri-board-col { min-width: 0; }
+.tri-wrap { position: relative; width: min(100%, calc(100vh - 170px)); min-width: 300px; margin: 0 auto; aspect-ratio: 1; }
+.tri-board { stroke: none; stroke-width: 0; fill: none; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tri-board .rim { fill: #1d1c1a; stroke: #3c3a37; stroke-width: .6; }
+.tri-board .tb-cells polygon { stroke: rgba(0,0,0,.18); stroke-width: .25; cursor: pointer; }
+.tri-board .tb-marks polygon, .tri-board .tb-dots, .tri-board .tb-coords, .tri-board .drag { pointer-events: none; }
+.tri-board .tb-marks .last { fill: rgba(255, 214, 10, .42); }
+.tri-board .tb-marks .sel { fill: rgba(20, 85, 30, .5); }
+.tri-board .tb-marks .check { fill: rgba(229, 56, 53, .7); }
+.tri-board .dot { fill: rgba(0, 0, 0, .25); }
+.tri-board .ring { fill: none; stroke: rgba(0, 0, 0, .28); }
+.tri-board .pc { cursor: grab; }
+.tri-board .drag { cursor: grabbing; }
+.tri-board text { text-anchor: middle; dominant-baseline: central; font-weight: 700; fill: #8d8a85; }
+.tri-board text.s1 { fill: #e06a5f; } .tri-board text.s2 { fill: #a7a4a0; }
+.tri-k { width: 30px; height: 30px; flex: none; }
+.tri-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+svg.tri-k { stroke: none; fill: none; display: inline-block; }
+.tri-k.sm { width: 20px; height: 20px; vertical-align: -5px; margin-right: 4px; }
+
+.tri-players { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px auto 0; width: min(100%, calc(100vh - 170px)); min-width: 300px; }
+.tri-pl { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 2px solid #2f2d2a; border-radius: 14px; padding: 8px 10px; min-width: 0; transition: border-color .2s, opacity .2s; }
+.tri-pl.on { border-color: var(--green); box-shadow: 0 0 0 3px rgba(129,182,76,.15); }
+.tri-pl.out { opacity: .45; }
+.tri-pl.mine .tri-pn b::after { content: " (ty)"; color: var(--muted); font-weight: 500; }
+.tri-pn { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.tri-pn b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tri-pn small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tri-pn em, .tri-places em { font-style: normal; font-weight: 800; }
+.tri-pn em.up, .tri-places em.up { color: #95c95f; } .tri-pn em.down, .tri-places em.down { color: #f0605f; }
+.tri-pl .clock { min-width: 0; height: 30px; font-size: 17px; line-height: 30px; padding: 0 8px; border-radius: 8px; }
+
+.tri-side .card + .card { margin-top: 14px; }
+.tri-side h2 { margin: 0 0 6px; font-size: 20px; }
+.tri-rules { margin: 0 0 14px; line-height: 1.45; }
+#triSeatSeg button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; font-size: 12px; }
+#triSeatSeg .tri-k { width: 30px; height: 30px; }
+#triSeatSeg .q { font-size: 20px; line-height: 30px; height: 30px; }
+.tri-bots { display: grid; gap: 8px; }
+.tri-bot { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.tri-names { display: grid; gap: 8px; }
+.tri-name { display: flex; align-items: center; gap: 8px; }
+.tri-name input { flex: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; color: var(--text); font: inherit; }
+.tri-wide { width: 100%; margin-top: 10px; }
+#triCode { text-transform: uppercase; letter-spacing: .15em; font-weight: 700; }
+#triOnMsg { margin-top: 8px; } #triOnMsg.err { color: #f0605f; } #triOnMsg.ok { color: var(--muted); }
+.tri-seats { display: grid; gap: 6px; margin-top: 14px; }
+.tri-seat { display: flex; align-items: center; gap: 10px; background: var(--panel2); border-radius: 10px; padding: 8px 10px; color: var(--muted); }
+.tri-seat.in { color: var(--text); }
+.tri-seat .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #3a3835; font-weight: 800; }
+.tri-seat.in .av { background: var(--green); color: #fff; }
+
+.tri-st { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; align-items: center; }
+.tri-st .tri-k { width: 36px; height: 36px; grid-row: span 2; }
+.tri-st .half { display: grid; place-items: center; border-radius: 50%; background: #3a3835; font-weight: 800; font-size: 18px; }
+.tri-st b { font-size: 19px; } .tri-st small { color: var(--muted); }
+.tri-st .chk { color: #f0605f; font-weight: 800; }
+.tri-moves { margin-top: 14px; background: var(--panel2); border-radius: 10px; padding: 8px; max-height: 300px; min-height: 120px; overflow: auto; font-size: 14px; }
+.tri-mv, .tri-ev { display: flex; align-items: center; padding: 3px 6px; border-radius: 6px; }
+.tri-mv:nth-child(odd) { background: rgba(255,255,255,.025); }
+.tri-mv .n { width: 34px; color: var(--muted); font-size: 12px; }
+.tri-ev { color: #f0a35f; font-weight: 600; }
+.tq { font-weight: 700; padding: 0 1px; border-bottom: 2px solid #ddd; }
+.tq.s1 { border-color: #d9534f; } .tq.s2 { border-color: #4a4744; }
+.tri-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tri-actions .btn { flex: 1; }
+.tri-places { list-style: none; padding: 0; margin: 14px 0 6px; text-align: left; display: grid; gap: 6px; }
+.tri-places li { display: flex; align-items: center; gap: 6px; background: var(--panel2); border-radius: 10px; padding: 8px 10px; }
+.tri-places .pl { font-weight: 800; width: 22px; }
+.tri-places small { color: var(--muted); margin-left: auto; font-size: 12px; }
+.tri-places em { margin-left: 8px; }
+.tri-link { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; color: var(--text); font-weight: 600; font-size: 14px; }
+.tri-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.tri-link span { margin-left: auto; color: var(--muted); }
+.tri-link:hover { border-color: var(--green); }
+
+@media (max-width: 900px) {
+  .tri-page { grid-template-columns: 1fr; padding: 10px 10px 90px; gap: 12px; }
+  .tri-wrap, .tri-players { width: 100%; min-width: 0; }
+  .tri-players { gap: 6px; margin-top: 8px; }
+  .tri-pl { flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
+  .tri-pl .tri-k { width: 24px; height: 24px; }
+  .tri-pl .clock { width: 100%; text-align: center; height: 26px; line-height: 26px; font-size: 15px; }
+  .tri-pn small { display: none; }
+}
