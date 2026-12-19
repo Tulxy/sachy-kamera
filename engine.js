@@ -258,7 +258,7 @@ function legalMoves() {
 }
 
 function think(fen, level, maxTime) {
-  const L = { ...(LEVELS[level] || LEVELS[1]) };
+  const L = { ...(typeof level === 'object' && level ? level : LEVELS[level] || LEVELS[1]) };
   if (maxTime) L.time = Math.max(50, Math.min(L.time, maxTime));
   loadFen(fen);
   const root = legalMoves();

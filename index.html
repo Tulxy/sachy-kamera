@@ -118,10 +118,14 @@
       <div id="setup">
         <h3>Soupeř</h3>
         <div class="seg" id="engineSeg">
-          <button data-engine="builtin">Vestavěný</button>
+          <button data-engine="bot">Boti</button>
           <button data-engine="stockfish">Stockfish</button>
           <button data-engine="human">Dva hráči</button>
           <button data-engine="online">Online</button>
+        </div>
+        <div id="botBox" hidden>
+          <div class="bot-hero" id="botHero"></div>
+          <div id="botList" class="bot-list"></div>
         </div>
         <div class="level" id="levelBox">
           <div class="level-head"><span id="levelName">Lehký</span><span class="muted" id="levelElo"></span></div>

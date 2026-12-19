@@ -84,13 +84,13 @@ const PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
 const DEFAULTS = {
   theme: 'green', pieces: 'cburnett', coords: true, dots: true, sound: true, voice: true,
-  engine: 'builtin', levels: { builtin: 1, stockfish: 3, human: 0, online: 0 }, color: 'w', time: '10+0',
+  engine: 'bot', levels: { builtin: 1, stockfish: 3, human: 0, online: 0, bot: 3 }, color: 'w', time: '10+0',
   mode: 'physical', threshold: 20, auto: false, hint: false, rated: true, live: true, coach: false, qtime: '10+0',
 };
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('sachy.settings') || '{}'));
 // uložené nastavení ze starší verze nemusí znát úrovně nových soupeřů
 cfg.levels = { ...DEFAULTS.levels, ...cfg.levels };
-if (!ENGINES[cfg.engine]) cfg.engine = DEFAULTS.engine;
+if (!ENGINES[cfg.engine] || cfg.engine === 'builtin') cfg.engine = ENGINES.bot ? 'bot' : 'stockfish';   // vestavěný engine nahradili boti
 cfg.levels = { ...DEFAULTS.levels, ...cfg.levels };
 const save = () => localStorage.setItem('sachy.settings', JSON.stringify(cfg));
 
@@ -332,9 +332,10 @@ function renderBars() {
     const rt = net && OL.game ? OL.game[color === 'w' ? 'white_rating' : 'black_rating'] : null;
     $('name' + pos).innerHTML = human ? (color === 'w' ? 'Bílý' : 'Černý')
       : me ? `Ty${rt ? ` <small>${rt}</small>` : ''}` : net ? `${esc(G.oppName || 'Soupeř')} <small>${rt ? rt + ' · ' : ''}online</small>`
+      : G.engine === 'bot' ? `${esc(lvl.name)} <small>${lvl.elo} · bot</small>`
       : `${ENGINES[G.engine].title} <small>${lvl.name} · ${lvl.elo}</small>`;
     const av = $('av' + pos);
-    av.innerHTML = me ? '' : net ? ICON.globe : ICON.bot;
+    av.innerHTML = me ? '' : net ? ICON.globe : G.engine === 'bot' ? botAvatar(lvl) : ICON.bot;
     av.style.backgroundImage = me ? `url(${pieceUrl(color, 'k')})` : '';
     $('caps' + pos).innerHTML = capturedHTML(color);
   }
@@ -433,7 +434,7 @@ function startGame() {
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
     pending: null, lastMove: null, selected: null, arrows: [], saved: null,
-    coach: !!cfg.coach && ['builtin', 'stockfish'].includes(cfg.engine),
+    coach: !!cfg.coach && isBotEngine(cfg.engine),
   });
   G.reqId++;
   clearCandidates();
@@ -450,11 +451,12 @@ function startGame() {
     toPlayer();
     return;
   }
-  if (G.engine === 'stockfish') {
+  if (G.engine === 'stockfish' || (G.engine === 'bot' && ENGINES.bot.levels[G.level]?.use === 'stockfish')) {
     getEngine('stockfish').init().catch(() =>
-      setStatus('Stockfish se nepodařilo načíst', 'Při prvním použití je potřeba internet. Zvol vestavěný engine, nebo to zkus znovu.', true));
+      setStatus('Stockfish se nepodařilo načíst', 'Při prvním použití je potřeba internet. Zvol slabšího bota (do 1300), nebo to zkus znovu.', true));
   }
   tone(520, 0.1); tone(780, 0.14, 'triangle', 0.12, 0.09);
+  if (G.engine === 'bot') setTimeout(() => botSay(ENGINES.bot.levels[G.level]?.hi), 300);
   if (c === 'w') { say('Nová hra. Hraješ bílými.'); toPlayer(); }
   else { say('Nová hra. Hraješ černými.'); engineTurn(); }
 }
@@ -585,6 +587,7 @@ function endGame(title, sub) {
   $('resultRematch').hidden = true;
   $('resultRating').hidden = true;
   recordGame(title, sub);
+  if (G.engine === 'bot' && title !== 'Partie zrušena') { const b = ENGINES.bot.levels[G.level]; botSay(title === 'Výhra!' ? b?.lose : title === 'Prohra' ? b?.win : 'Remíza! Vyrovnaná partie.'); }
   if (title === 'Výhra!') { tone(523, 0.15); tone(659, 0.15, 'triangle', 0.15, 0.12); tone(784, 0.3, 'triangle', 0.15, 0.24); }
   else tone(300, 0.3, 'triangle', 0.15);
   say(`${title}. ${sub}.`);
@@ -698,7 +701,10 @@ function updateSetup() {
   $('levelName').textContent = L.name;
   $('levelElo').textContent = L.elo ? 'Elo ' + L.elo : '';
   const human = cfg.engine === 'human', net = cfg.engine === 'online';
-  $('levelBox').hidden = human || net;
+  const botEng = cfg.engine === 'bot';
+  $('levelBox').hidden = human || net || botEng;
+  $('botBox').hidden = !botEng;
+  if (botEng) renderBots();
   $('coachRow').hidden = human || net;
   $('optCoach').checked = !!cfg.coach;
   $('onlineBox').hidden = !net || !$('invite').hidden;
@@ -714,9 +720,9 @@ function updateSetup() {
     + ' Hodnocení počítá Stockfish – napoprvé je potřeba internet.'
     : cfg.mode === 'physical'
     ? 'Hraješ na skutečné šachovnici. Telefon jako kamera sleduje tvoje tahy a aplikace ti hlásí tahy počítače.'
-      + (cfg.engine === 'stockfish' ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '')
+      + (cfg.engine === 'stockfish' || (cfg.engine === 'bot' && ENGINES.bot.levels[cfg.levels.bot]?.use === 'stockfish') ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '')
     : 'Hra myší přímo na obrazovce, bez kamery.'
-      + (cfg.engine === 'stockfish' ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '');
+      + (cfg.engine === 'stockfish' || (cfg.engine === 'bot' && ENGINES.bot.levels[cfg.levels.bot]?.use === 'stockfish') ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '');
   save();
   previewSetup();
 }
@@ -725,6 +731,7 @@ function buildSetup() {
   document.querySelectorAll('#engineSeg button').forEach(b => b.onclick = () => { cfg.engine = b.dataset.engine; updateSetup(); });
   document.querySelectorAll('#colorSeg button').forEach(b => b.onclick = () => { cfg.color = b.dataset.color; updateSetup(); });
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { cfg.mode = b.dataset.mode; updateSetup(); });
+  $('botList').onclick = e => { const b = e.target.closest('[data-bot]'); if (b) { cfg.levels.bot = +b.dataset.bot; updateSetup(); } };
   $('level').oninput = e => { cfg.levels[cfg.engine] = +e.target.value; updateSetup(); };
   $('ratedChk').onchange = e => { cfg.rated = e.target.checked; save(); };
   $('optCoach').onchange = e => { cfg.coach = e.target.checked; save(); };
@@ -1244,7 +1251,7 @@ function recordGame(title, sub) {
   const result = title === 'Remíza' ? '1/2-1/2' : whiteWon ? '1-0' : '0-1';
   const lvl = ENGINES[G.engine].levels[G.level] || ENGINES[G.engine].levels[0];
   const net = G.engine === 'online';
-  const bot = net ? (G.oppName || 'Soupeř').replace(/["\\\[\]]/g, '') : `${ENGINES[G.engine].title} – ${lvl.name}`;
+  const bot = net ? (G.oppName || 'Soupeř').replace(/["\\\[\]]/g, '') : G.engine === 'bot' ? `${lvl.name} (bot)` : `${ENGINES[G.engine].title} – ${lvl.name}`;
   const me = (account.displayName(u) || 'Hráč').replace(/["\\\[\]]/g, '');
   const pg = new Chess();
   for (const m of g.history()) pg.move(m);
@@ -1255,7 +1262,7 @@ function recordGame(title, sub) {
   pg.setHeader('Result', result);
   const row = {
     opponent: G.engine, level: human || net ? null : G.level, color: human ? null : G.player, result,
-    opponent_name: net ? (G.oppName || '').slice(0, 40) : null,
+    opponent_name: net ? (G.oppName || '').slice(0, 40) : G.engine === 'bot' ? lvl.name : null,
     player_result: human ? null : title === 'Výhra!' ? 'win' : title === 'Prohra' ? 'loss' : 'draw',
     reason: sub.slice(0, 100), mode: G.mode, time_control: net ? OL.game?.time_control || cfg.time : cfg.time, moves: Math.ceil(g.history().length / 2),
     pgn: pg.pgn(),
@@ -1269,7 +1276,11 @@ function recordGame(title, sub) {
     ? { white_name: meName, black_name: bot.slice(0, 40), white_rating: PL.me?.rating ?? null, black_rating: botElo }
     : { white_name: bot.slice(0, 40), black_name: meName, white_rating: botElo, black_rating: PL.me?.rating ?? null });
   $('resultSaved').textContent = 'Ukládám do historie…';
-  G.saved = account.saveGame(row);
+  // starší databáze nezná soupeře 'bot' – pak se partie uloží jako proti počítači se jménem bota
+  G.saved = account.saveGame(row).catch(e => {
+    if (row.opponent !== 'bot' || !/opponent_check|check constraint/.test(String(e?.message))) throw e;
+    return account.saveGame({ ...row, opponent: 'builtin', level: null });
+  });
   G.saved.then(() => { $('resultSaved').textContent = '✓ Uloženo do historie'; HIST.stale = true; if (activeTab() === 'account') loadHistory(); })
     .catch(e => { $('resultSaved').textContent = 'Partii se nepodařilo uložit: ' + account.errorText(e); });
 }
@@ -1277,6 +1288,8 @@ function recordGame(title, sub) {
 function oppLabel(r) {
   if (r.opponent === 'human') return 'Dva hráči';
   if (r.opponent === 'online') return `Online – ${r.opponent_name || 'soupeř'}`;
+  if (r.opponent === 'bot') { const b = ENGINES.bot.levels[r.level]; return b ? `${b.name} (${b.elo})` : r.opponent_name || 'Bot'; }
+  if (r.opponent === 'builtin' && r.opponent_name) return r.opponent_name;
   const lvl = ENGINES[r.opponent]?.levels[r.level];
   return `${ENGINES[r.opponent]?.title || r.opponent}${lvl ? ' – ' + lvl.name + (lvl.elo ? ' (' + lvl.elo + ')' : '') : ''}`;
 }
@@ -1322,7 +1335,7 @@ function histNames(r) {
 function renderHistory() {
   const date = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
   const f = HF.filter;
-  const list = HIST.games.filter(r => f === 'all' || (f === 'online' ? r.opponent === 'online' : f === 'bot' ? ['builtin', 'stockfish'].includes(r.opponent) : r.favorite));
+  const list = HIST.games.filter(r => f === 'all' || (f === 'online' ? r.opponent === 'online' : f === 'bot' ? isBotEngine(r.opponent) : r.favorite));
   if (!list.length) { $('history').innerHTML = HIST.games.length ? '<p class="muted small">Žádné partie v tomhle výběru.</p>' : ''; return; }
   $('history').innerHTML = `<div class="hrow hhead"><span></span><span>Hráči</span><span>Výsl.</span><span>Přesnost</span><span>Tahy</span><span></span></div>` + list.map(r => {
     const human = r.opponent === 'human', n = histNames(r);
@@ -2097,7 +2110,7 @@ function homeStart(kind) {
   if (G.phase !== 'setup' && $('invite').hidden) toSetup();
   if (kind === 'friend') cfg.engine = 'online';
   else if (kind === 'bot' || kind === 'coach') {
-    if (!['builtin', 'stockfish'].includes(cfg.engine)) cfg.engine = 'builtin';
+    if (!isBotEngine(cfg.engine)) cfg.engine = 'bot';
     cfg.coach = kind === 'coach';
   } else if (kind === 'human') cfg.engine = 'human';
   else if (kind === 'board') cfg.mode = 'physical';
@@ -2236,7 +2249,7 @@ function showReaction(c, emo) {
 
 // ================================================================ hra s trenérem
 const COACH = { arrow: false, hintFen: null, hintLevel: 0 };
-const coachOn = () => G.coach && ['builtin', 'stockfish'].includes(G.engine) && !RV.active && (inGame() || G.phase === 'over');
+const coachOn = () => G.coach && isBotEngine(G.engine) && !RV.active && (inGame() || G.phase === 'over');
 function renderCoach() {
   const box = $('coachBox');
   box.hidden = !coachOn();
@@ -2455,6 +2468,33 @@ function renderHomeFriends() {
   $('homeFriends').innerHTML = fr.length ? fr.slice(0, 6).map(p => `<div class="prow" data-user="${esc(p.username)}"><div class="pav">${initial(p.username)}</div>
       <div class="pn"><b>${esc(p.username)}</b><small>${p.rating}</small></div><button class="btn green" data-vs="${esc(p.id)}">${ICON.swords}Vyzvat</button></div>`).join('')
     : '<p class="muted small">Přidej kamarády podle přezdívky a vyzývej je na partii. <a href="#/profil/pratele">Přidat přítele ›</a></p>';
+}
+
+
+// ================================================================ boti
+const isBotEngine = e => ['bot', 'builtin', 'stockfish'].includes(e);
+const botAvatar = b => `<span class="bot-av" style="--c:${b.color}">${esc(b.name[0])}</span>`;
+function renderBots() {
+  const list = ENGINES.bot.levels, sel = list[cfg.levels.bot] ? cfg.levels.bot : 0, b = list[sel];
+  $('botHero').innerHTML = `${botAvatar(b)}<div class="bh-info"><div class="bh-name">${esc(b.name)} <span class="bh-elo">${b.elo}</span></div>
+    <div class="bh-tier">${esc(b.tier)}</div><div class="bh-about">${esc(b.about)}</div></div>`;
+  let html = '', tier = '';
+  list.forEach((x, i) => {
+    if (x.tier !== tier) { tier = x.tier; html += `<div class="bot-tier">${esc(tier)}</div>`; }
+    html += `<button type="button" class="bot-card ${i === sel ? 'on' : ''}" data-bot="${i}" title="${esc(x.name)} ${x.elo}">${botAvatar(x)}<small>${esc(x.name)}</small><i>${x.elo.replace('~', '')}</i></button>`;
+  });
+  $('botList').innerHTML = html;
+}
+// bot promluví v bublině u své lišty
+function botSay(text) {
+  if (!text || G.engine !== 'bot') return;
+  const bar = G.player === G.orient ? $('barTop') : $('barBottom');
+  bar.querySelectorAll('.bot-say').forEach(x => x.remove());
+  const el = document.createElement('div');
+  el.className = 'bot-say';
+  el.textContent = text;
+  bar.appendChild(el);
+  setTimeout(() => el.remove(), 5000);
 }
 
 // ================================================================ PGN
