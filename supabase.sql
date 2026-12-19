@@ -880,8 +880,8 @@ alter table public.profiles add column if not exists avatar text;
 alter table public.profiles drop constraint if exists profiles_avatar_check;
 alter table public.profiles add constraint profiles_avatar_check
   check (avatar is null or avatar ~ '^(p:[kqrbnp]-[0-9]{1,2}|u:[0-9]{1,15})$');
-alter table public.profiles add column if not exists puzzle_rating integer not null default 400;
-alter table public.profiles add column if not exists puzzle_peak   integer not null default 400;
+alter table public.profiles add column if not exists puzzle_rating integer not null default 800;
+alter table public.profiles add column if not exists puzzle_peak   integer not null default 800;
 alter table public.profiles add column if not exists puzzles       integer not null default 0;
 alter table public.profiles add column if not exists puzzles_won   integer not null default 0;
 
@@ -920,7 +920,7 @@ begin
   insert into puzzle_log (user_id, puzzle_id, win) values (auth.uid(), p_id, p_win) on conflict do nothing;
   get diagnostics n = row_count;
   if n = 0 then return p; end if;                       -- tuhle úlohu už řešil, rating se nemění
-  k := case when p.puzzles < 20 then 60 else 30 end;
+  k := case when p.puzzles < 20 then 40 else 20 end;
   e := 1 / (1 + power(10, (p_rating - p.puzzle_rating) / 400.0));
   d := round(k * ((case when p_win then 1 else 0 end) - e));
   update profiles set puzzle_rating = greatest(100, puzzle_rating + d), puzzle_peak = greatest(puzzle_peak, puzzle_rating + d),
@@ -948,3 +948,7 @@ create policy "avatars own update" on storage.objects for update to authenticate
   with check (bucket_id = 'avatars' and name = auth.uid()::text || '.webp');
 create policy "avatars own delete" on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and name = auth.uid()::text || '.webp');
+
+-- rating úloh začíná na 800 (nejlehčí úlohy na lichess mají kolem 800)
+alter table public.profiles alter column puzzle_rating set default 800;
+alter table public.profiles alter column puzzle_peak set default 800;

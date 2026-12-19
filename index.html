@@ -438,22 +438,26 @@
       </div>
       <div class="tside">
         <div data-tp="puzzles">
-          <div class="card pz-top">
-            <div class="pz-rating"><small>Rating úloh</small><b id="pzRating">400</b><span id="pzDelta"></span></div>
-            <div class="pz-stats" id="pzStats"></div>
-          </div>
-          <div class="card pz-task">
-            <div class="pz-turn" id="pzTurn"><span class="spinner sm"></span> Načítám úlohu…</div>
-            <div class="muted small" id="pzInfo"></div>
+          <div class="card pz-state" id="pzState">
+            <div class="pz-head"><span class="pz-icon" id="pzIcon"></span><div><div class="pz-title" id="pzTitle">Načítám úlohu…</div><div class="pz-sub" id="pzSub"></div></div></div>
+            <div class="pz-result" id="pzResult" hidden></div>
+            <div class="pz-info small muted" id="pzInfo"></div>
             <div class="pz-actions">
-              <button class="btn subtle" id="pzHint" type="button">Nápověda</button>
-              <button class="btn subtle" id="pzShow" type="button">Řešení</button>
-              <button class="btn green" id="pzNext" type="button">Další úloha</button>
+              <button class="btn subtle" id="pzHint" type="button" hidden>Nápověda</button>
+              <button class="btn subtle" id="pzShow" type="button" hidden>Ukázat řešení</button>
+              <button class="btn subtle" id="pzNext" type="button">Přeskočit</button>
             </div>
-            <p class="muted tiny">Nápověda a řešení se počítají jako nevyřešená úloha. Do ratingu se počítá jen první pokus.</p>
           </div>
-          <div class="card"><div class="card-head"><h2>Motiv</h2><button class="btn subtle sm" id="pzDaily" type="button">Úloha dne</button></div><div class="chips pz-themes" id="pzThemes"></div></div>
-          <div class="card"><div class="card-head"><h2>Poslední úlohy</h2></div><div class="pz-hist" id="pzHist"></div></div>
+          <div class="card pz-me">
+            <div class="pz-me-top"><div><small class="muted">Můj rating úloh</small><b id="pzRating">800</b></div><div class="pz-hist" id="pzHist" title="Poslední úlohy"></div></div>
+            <div class="muted small" id="pzStats"></div>
+            <p class="muted tiny" id="pzLocal">Nejsi přihlášený – rating se ukládá jen v tomhle zařízení.</p>
+          </div>
+          <div class="card pz-pick">
+            <label class="pz-sel"><small class="muted">Typ úloh</small><select id="pzTheme"></select></label>
+            <button class="btn subtle" id="pzDaily" type="button">Úloha dne</button>
+            <p class="muted tiny"><b id="pzKind">Mix</b> · Úspěšné vyřešení napoprvé rating zvedne, chyba, nápověda nebo řešení ho sníží. Počítá se jen první pokus.</p>
+          </div>
           <p class="muted tiny">Úlohy pocházejí z otevřené databáze lichess.org (licence CC0).</p>
         </div>
         <div data-tp="openings" hidden>

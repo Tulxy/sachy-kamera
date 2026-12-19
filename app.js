@@ -2832,7 +2832,7 @@ function avatarInner(p) {
 // Hodnost podle nejvyššího ratingu (vlastní odznáčky s figurkami)
 const RANKS = [[0, 'Nováček', 'p', '#9a9792'], [600, 'Pěšák', 'p', '#c98a54'], [800, 'Jezdec', 'n', '#7fb069'], [1000, 'Střelec', 'b', '#4fc1e9'],
   [1200, 'Věž', 'r', '#9b87f0'], [1500, 'Dáma', 'q', '#ec87c0'], [1800, 'Král', 'k', '#ffb547'], [2000, 'Mistr', 'k', '#ffd24a'], [2300, 'Velmistr', 'k', '#8fe8ff']];
-const PZ_RANKS = [[0, 'Řešitel', '#9a9792'], [800, 'Bystrý řešitel', '#7fb069'], [1200, 'Taktik', '#4fc1e9'], [1600, 'Mistr kombinací', '#ec87c0'], [2000, 'Génius', '#ffd24a']];
+const PZ_RANKS = [[0, 'Řešitel', '#9a9792'], [1000, 'Bystrý řešitel', '#7fb069'], [1300, 'Taktik', '#4fc1e9'], [1700, 'Mistr kombinací', '#ec87c0'], [2100, 'Génius', '#ffd24a']];
 const rankOf = (list, r) => { let k = 0; list.forEach((x, i) => { if (r >= x[0]) k = i; }); return k; };
 const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg>';
 function rankChips(p, big = false) {
@@ -3016,21 +3016,23 @@ const uciMove = (c, u) => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promo
 function tApply(m) { const mv = TB.chess.move(m); TB.last = mv; TB.sel = null; moveSound(mv); tRender(); return mv; }
 
 // ================================================================ úlohy (lichess.org, CC0)
-const PZ_THEMES = [['mix', 'Mix'], ['mateIn1', 'Mat 1 tahem'], ['mateIn2', 'Mat 2 tahy'], ['mateIn3', 'Mat 3 tahy'], ['fork', 'Vidlička'],
+const PZ_THEMES = [['mix', 'Mix – podle mého ratingu'], ['mateIn1', 'Mat 1 tahem'], ['mateIn2', 'Mat 2 tahy'], ['mateIn3', 'Mat 3 tahy'], ['fork', 'Vidlička'],
   ['pin', 'Vazba'], ['skewer', 'Rentgen'], ['discoveredAttack', 'Odtažný útok'], ['sacrifice', 'Oběť'], ['hangingPiece', 'Visící figura'],
   ['opening', 'Zahájení'], ['middlegame', 'Střední hra'], ['endgame', 'Koncovka']];
-const PZ_WORD = Object.fromEntries(PZ_THEMES.concat([['short', 'Krátká'], ['long', 'Dlouhá'], ['veryLong', 'Velmi dlouhá'], ['crushing', 'Drtivá'],
+const PZ_WORD = Object.fromEntries(PZ_THEMES.concat([['mix', 'Mix'], ['short', 'Krátká'], ['long', 'Dlouhá'], ['veryLong', 'Velmi dlouhá'], ['crushing', 'Drtivá'],
   ['advantage', 'Výhoda'], ['mate', 'Mat'], ['oneMove', 'Jeden tah'], ['backRankMate', 'Mat na poslední řadě'], ['kingsideAttack', 'Útok na krále'],
   ['promotion', 'Proměna'], ['deflection', 'Odlákání'], ['attraction', 'Vlákání'], ['defensiveMove', 'Obranný tah'], ['quietMove', 'Tichý tah'],
   ['pawnEndgame', 'Pěšcová koncovka'], ['rookEndgame', 'Věžová koncovka'], ['trappedPiece', 'Chycená figura'], ['exposedKing', 'Odkrytý král'],
   ['clearance', 'Uvolnění'], ['intermezzo', 'Mezitah'], ['zugzwang', 'Nevýhoda tahu'], ['doubleCheck', 'Dvojitý šach'], ['xRayAttack', 'Rentgen']]));
+const PZ_START = 800;   // nejlehčí úlohy na lichess mají kolem 800, proto se tady začíná
 const PZ = {
-  cur: null, sol: [], step: 0, failed: false, done: false, sent: false, before: 0, queue: null, loading: false, tok: 0,
+  cur: null, sol: [], step: 0, failed: false, done: false, sent: false, queue: null, loading: false, tok: 0, result: null,
   theme: localStorage.getItem('sachy.pzTheme') || 'mix',
-  local: Object.assign({ rating: 400, peak: 400, n: 0, won: 0 }, JSON.parse(localStorage.getItem('sachy.pz') || '{}')),
+  local: Object.assign({ rating: PZ_START, peak: PZ_START, n: 0, won: 0 }, JSON.parse(localStorage.getItem('sachy.pz') || '{}')),
   hist: JSON.parse(localStorage.getItem('sachy.pzHist') || '[]'),
   seen: JSON.parse(localStorage.getItem('sachy.pzSeen') || '[]'),
 };
+if (!PZ.local.n) Object.assign(PZ.local, { rating: PZ_START, peak: PZ_START });
 const pzLogged = () => !!PL.me?.username;
 const pzRating = () => (pzLogged() ? PL.me.puzzle_rating : PZ.local.rating);
 const pzDifficulty = r => (r < 1050 ? 'easiest' : r < 1350 ? 'easier' : r < 1650 ? 'normal' : r < 1950 ? 'harder' : 'hardest');
@@ -3045,19 +3047,54 @@ async function pzFetch(daily = false) {
   return d;
 }
 function pzPrefetch() { if (!PZ.queue) PZ.queue = pzFetch().catch(() => null); }
+// Hlavní karta: co se právě děje a co má hráč udělat
+function pzStatus(kind, text = '') {
+  const side = TB.side, who = side === 'w' ? 'bílé' : 'černé';
+  const king = `<span class="ck ${side}" style="background-image:url(${pieceUrl(side, 'k')})"></span>`;
+  const S = {
+    load: ['<span class="spinner"></span>', 'Načítám úlohu…', ''],
+    error: ['<span class="pz-ic x">!</span>', 'Úloha se nenačetla', text],
+    turn: [king, 'Tvůj tah', `Najdi nejlepší tah za ${who}.`],
+    next: ['<span class="pz-ic ok">✓</span>', 'Správně!', 'Soupeř odpověděl – najdi další tah.'],
+    wrong: ['<span class="pz-ic x">✕</span>', 'Tohle není ono', 'Zkus jiný tah, nebo si nech ukázat řešení.'],
+    solved: ['<span class="pz-ic ok">✓</span>', 'Vyřešeno!', ''],
+    finished: ['<span class="pz-ic">✓</span>', 'Úloha dořešená', 'Napoprvé to nevyšlo, tak se nepočítá jako vyřešená.'],
+    shown: ['<span class="pz-ic">?</span>', 'Řešení', 'Takhle se úloha řeší.'],
+  }[kind];
+  $('pzState').className = 'card pz-state ' + kind;
+  $('pzIcon').innerHTML = S[0]; $('pzTitle').textContent = S[1]; $('pzSub').textContent = S[2];
+  const active = kind === 'turn' || kind === 'next' || kind === 'wrong';
+  $('pzHint').hidden = !active; $('pzShow').hidden = !active;
+  $('pzNext').textContent = active ? 'Přeskočit' : 'Další úloha';
+  $('pzNext').className = active ? 'btn subtle' : 'btn green big-next';
+  const over = kind === 'solved' || kind === 'finished' || kind === 'shown';
+  const pz = PZ.cur;
+  $('pzInfo').innerHTML = over && pz ? `Obtížnost úlohy <b>${pz.rating}</b>${(pz.themes || []).map(t => PZ_WORD[t]).filter(Boolean).length ? ' · ' + esc((pz.themes || []).map(t => PZ_WORD[t]).filter(Boolean).slice(0, 3).join(', ')) : ''}
+    · <a href="https://lichess.org/training/${esc(pz.id)}" target="_blank" rel="noopener noreferrer">lichess</a>` : '';
+  renderPzResult();
+}
+// Řádek se změnou ratingu (ukáže se hned, jak je výsledek jasný)
+function renderPzResult() {
+  const r = PZ.result, el = $('pzResult');
+  if (!r) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = 'pz-result ' + (r.d > 0 ? 'up' : r.d < 0 ? 'down' : '');
+  el.innerHTML = r.repeat ? 'Tuhle úlohu už jsi řešil – rating se nemění.'
+    : `Rating úloh <b>${r.from}</b> → <b>${r.to}</b> <span>${r.d ? signedDelta(r.d) : '±0'}</span>`;
+}
 async function pzLoad(daily = false) {
   if (PZ.loading) return;
   PZ.loading = true;
   const tok = ++PZ.tok;
-  TB.locked = true; TB.hint = null;
-  $('pzTurn').innerHTML = '<span class="spinner sm"></span> Načítám úlohu…'; $('pzInfo').textContent = ''; $('pzDelta').textContent = '';
+  TB.locked = true; TB.hint = null; PZ.result = null;
+  pzStatus('load');
   let d = null;
   try {
     if (!daily && PZ.queue) { d = await PZ.queue; PZ.queue = null; }
     if (!d) d = await pzFetch(daily);
   } catch (e) {
     PZ.loading = false;
-    $('pzTurn').textContent = e.message === 'rate' ? 'Lichess teď posílá moc úloh najednou – zkus to za minutu.' : 'Úlohu se nepodařilo načíst. Zkontroluj připojení k internetu.';
+    pzStatus('error', e.message === 'rate' ? 'Lichess teď posílá moc úloh najednou – zkus to za minutu.' : 'Zkontroluj připojení k internetu a zkus Další úloha.');
     return;
   }
   PZ.loading = false;
@@ -3071,22 +3108,14 @@ async function pzLoad(daily = false) {
     const before = c.fen(), mv = c.move(sans.at(-1));
     if (!pz.fen || c.fen().split(' ').slice(0, 4).join(' ') === pz.fen.split(' ').slice(0, 4).join(' ')) { start = before; last = mv; }
   } catch { /* použijeme FEN */ }
-  Object.assign(PZ, { cur: pz, sol: pz.solution, step: 0, failed: false, done: false, sent: false, daily, before: pzRating() });
-  const fen = start ? null : pz.fen;
-  TB.chess = new Chess(start || fen);
-  const side = start ? (last.color === 'w' ? 'b' : 'w') : TB.chess.turn();
-  TB.side = side; TB.last = null; TB.sel = null; TB.flash = null;
-  TB.promo = pzPromo;
-  TB.onMove = pzMove;
-  tSetOrient(side);
-  const themes = (pz.themes || []).map(t => PZ_WORD[t]).filter(Boolean).slice(0, 3);
-  $('pzInfo').textContent = `${daily ? 'Úloha dne · ' : ''}Rating úlohy ${pz.rating}${themes.length ? ' · ' + themes.join(', ') : ''}`;
-  const go = () => {
-    if (tok !== PZ.tok) return;
-    TB.locked = false;
-    $('pzTurn').innerHTML = `<span class="turn-dot ${side}"></span> Najdi nejlepší tah za ${side === 'w' ? 'bílé' : 'černé'}`;
-  };
-  if (last) { tRender(); setTimeout(() => { if (tok !== PZ.tok) return; tApply({ from: last.from, to: last.to, promotion: last.promotion }); go(); }, 600); }
+  Object.assign(PZ, { cur: pz, sol: pz.solution, step: 0, failed: false, done: false, sent: false, daily });
+  TB.chess = new Chess(start || pz.fen);
+  TB.side = start ? (last.color === 'w' ? 'b' : 'w') : TB.chess.turn();
+  TB.last = null; TB.sel = null; TB.flash = null; TB.promo = pzPromo; TB.onMove = pzMove;
+  tSetOrient(TB.side);
+  $('pzKind').textContent = daily ? 'Úloha dne' : PZ_WORD[PZ.theme] || 'Mix';
+  const go = () => { if (tok !== PZ.tok) return; TB.locked = false; pzStatus('turn'); };
+  if (last) { tRender(); pzStatus('turn'); TB.locked = true; setTimeout(() => { if (tok !== PZ.tok) return; tApply({ from: last.from, to: last.to, promotion: last.promotion }); go(); }, 600); }
   else go();
   pzPrefetch();
 }
@@ -3096,52 +3125,52 @@ function pzMove(m) {
   const want = PZ.sol[PZ.step], u = m.from + m.to + (m.promotion || '');
   const test = new Chess(TB.chess.fen()); test.move(m);
   const ok = u === want || (PZ.step === PZ.sol.length - 1 && test.isCheckmate());
+  const tok = PZ.tok;
   if (!ok) {
     tApply(m); TB.locked = true;
     tFlash(m.to, 'bad', 650);
-    $('pzTurn').innerHTML = '<span class="pz-x">✕</span> To není ono – zkus to znovu.';
     if (!PZ.failed) { PZ.failed = true; pzSubmit(false); }
-    const tok = PZ.tok;
+    pzStatus('wrong');
     setTimeout(() => { if (tok !== PZ.tok) return; TB.chess.undo(); TB.last = null; TB.locked = false; tRender(); }, 650);
     return;
   }
+  TB.hint = null;
   tApply(m); tFlash(m.to, 'good', 500);
   PZ.step++;
   if (PZ.step >= PZ.sol.length) return pzSolved();
   TB.locked = true;
-  $('pzTurn').innerHTML = '<span class="pz-ok">✓</span> Správně! Pokračuj…';
-  const tok = PZ.tok;
   setTimeout(() => {
     if (PZ.done || tok !== PZ.tok) return;
     const mv = uciMove(TB.chess, PZ.sol[PZ.step]); TB.last = mv; moveSound(mv); PZ.step++; TB.locked = false; tRender();
-    $('pzTurn').innerHTML = `<span class="turn-dot ${TB.side}"></span> Najdi další nejlepší tah`;
+    pzStatus('next');
   }, 450);
 }
 function pzSolved() {
   PZ.done = true; TB.locked = true; TB.hint = null; tRender();
-  $('pzTurn').innerHTML = PZ.failed ? '<span class="pz-ok">✓</span> Dořešeno – příště to půjde napoprvé!' : '<span class="pz-ok">✓</span> Vyřešeno!';
   if (!PZ.failed) pzSubmit(true);
+  pzStatus(PZ.failed ? 'finished' : 'solved');
   $('pzNext').focus();
 }
 async function pzSubmit(win) {
   if (PZ.sent || !PZ.cur) return;
   PZ.sent = true;
-  const pz = PZ.cur, id = pz.id;
-  PZ.hist = [{ id, r: pz.rating, w: win }, ...PZ.hist.filter(h => h.id !== id)].slice(0, 24);
+  const pz = PZ.cur, id = pz.id, from = pzRating();
+  PZ.hist = [{ id, r: pz.rating, w: win }, ...PZ.hist.filter(h => h.id !== id)].slice(0, 20);
   localStorage.setItem('sachy.pzHist', JSON.stringify(PZ.hist));
-  const before = pzRating();
+  let repeat = false;
   if (pzLogged()) {
-    try { const p = await social.puzzleResult(id, pz.rating, win); PL.me = { ...PL.me, ...p }; renderRankCard(); }
-    catch { /* rating se započítá jindy */ }
-  } else if (!PZ.seen.includes(id)) {
-    const L = PZ.local, k = L.n < 20 ? 60 : 30, e = 1 / (1 + 10 ** ((pz.rating - L.rating) / 400));
+    try { const p = await social.puzzleResult(id, pz.rating, win); repeat = p.puzzles === PL.me.puzzles; PL.me = { ...PL.me, ...p }; renderRankCard(); }
+    catch { /* výsledek se nepodařilo uložit */ }
+  } else if (PZ.seen.includes(id)) repeat = true;
+  else {
+    const L = PZ.local, k = L.n < 20 ? 40 : 20, e = 1 / (1 + 10 ** ((pz.rating - L.rating) / 400));
     L.rating = Math.max(100, Math.round(L.rating + k * ((win ? 1 : 0) - e))); L.peak = Math.max(L.peak, L.rating); L.n++; if (win) L.won++;
     PZ.seen = [...PZ.seen.slice(-499), id];
     localStorage.setItem('sachy.pz', JSON.stringify(L)); localStorage.setItem('sachy.pzSeen', JSON.stringify(PZ.seen));
   }
-  const d = pzRating() - before;
-  $('pzDelta').textContent = d ? signedDelta(d) : '';
-  $('pzDelta').className = d > 0 ? 'up' : d < 0 ? 'down' : '';
+  if (PZ.cur?.id !== id) return;
+  PZ.result = { from, to: pzRating(), d: pzRating() - from, repeat };
+  renderPzResult();
   renderPzSide();
   checkAchievements();
 }
@@ -3150,6 +3179,7 @@ function pzHint() {
   const u = PZ.sol[PZ.step];
   if (!PZ.failed) { PZ.failed = true; pzSubmit(false); }
   TB.hint = TB.hint?.from === u.slice(0, 2) ? { from: u.slice(0, 2), to: u.slice(2, 4) } : { from: u.slice(0, 2) };
+  $('pzSub').textContent = TB.hint.to ? 'Modře je vyznačený celý tah.' : 'Modře je figura, kterou máš táhnout. Druhé kliknutí ukáže kam.';
   tRender();
 }
 async function pzShow() {
@@ -3157,21 +3187,22 @@ async function pzShow() {
   if (!PZ.failed) { PZ.failed = true; pzSubmit(false); }
   PZ.done = true; TB.locked = true; TB.hint = null;
   const tok = PZ.tok;
-  $('pzTurn').textContent = 'Řešení:';
+  pzStatus('shown');
   while (PZ.step < PZ.sol.length) {
-    await sleep(550);
+    await sleep(600);
     if (tok !== PZ.tok) return;
     const mv = uciMove(TB.chess, PZ.sol[PZ.step]); TB.last = mv; moveSound(mv); PZ.step++; tRender();
   }
 }
 function renderPzSide() {
-  const logged = pzLogged(), n = logged ? PL.me.puzzles : PZ.local.n, won = logged ? PL.me.puzzles_won : PZ.local.won, peak = logged ? PL.me.puzzle_peak : PZ.local.peak;
+  const logged = pzLogged(), n = logged ? PL.me.puzzles : PZ.local.n, won = logged ? PL.me.puzzles_won : PZ.local.won;
   $('pzRating').textContent = pzRating();
-  $('pzStats').innerHTML = `<span><b>${n}</b><small>${n === 1 ? 'úloha' : n >= 2 && n <= 4 ? 'úlohy' : 'úloh'}</small></span><span><b>${n ? Math.round((won / n) * 100) : 0} %</b><small>úspěšnost</small></span><span><b>${peak}</b><small>nejvyšší</small></span>`
-    + (logged ? '' : '<p class="muted tiny">Bez přihlášení se rating úloh ukládá jen v tomhle zařízení.</p>');
-  $('pzThemes').innerHTML = PZ_THEMES.map(([id, n]) => `<button type="button" data-pzt="${id}" class="${PZ.theme === id ? 'on' : ''}">${n}</button>`).join('');
-  $('pzHist').innerHTML = PZ.hist.length ? PZ.hist.map(h => `<a class="${h.w ? 'w' : 'l'}" href="https://lichess.org/training/${esc(h.id)}" target="_blank" rel="noopener noreferrer" title="Úloha ${esc(h.id)} · rating ${h.r}">${h.r}</a>`).join('')
-    : '<p class="muted small">Zatím žádné.</p>';
+  $('pzStats').textContent = n ? `Vyřešeno napoprvé ${won} z ${n}` : 'Zatím žádná úloha';
+  $('pzLocal').hidden = logged;
+  $('pzTheme').innerHTML = PZ_THEMES.map(([id, t]) => `<option value="${id}" ${PZ.theme === id ? 'selected' : ''}>${t}</option>`).join('');
+  $('pzHist').innerHTML = PZ.hist.length
+    ? PZ.hist.slice(0, 12).map(h => `<a class="${h.w ? 'w' : 'l'}" href="https://lichess.org/training/${esc(h.id)}" target="_blank" rel="noopener noreferrer" title="${h.w ? 'Vyřešeno' : 'Nevyřešeno'} · obtížnost ${h.r}">${h.w ? '✓' : '✕'}</a>`).join('')
+    : '<span class="muted small">Zatím žádné</span>';
 }
 
 // ================================================================ trénink zahájení
@@ -3303,15 +3334,13 @@ function showTrain(sub) {
 function buildTrain() {
   buildTBoard();
   document.querySelectorAll('#trTabs button').forEach(b => { b.onclick = () => go(b.dataset.tt === 'openings' ? '#/trenink/zahajeni' : '#/trenink'); });
-  $('pzNext').onclick = () => { PZ.cur = null; pzLoad(); };
+  $('pzNext').onclick = () => { PZ.cur = null; PZ.tok++; PZ.loading = false; pzLoad(); };
   $('pzHint').onclick = pzHint;
   $('pzShow').onclick = pzShow;
-  $('pzDaily').onclick = () => pzLoad(true);
-  $('pzThemes').onclick = e => {
-    const b = e.target.closest('[data-pzt]');
-    if (!b || b.dataset.pzt === PZ.theme) return;
-    PZ.theme = b.dataset.pzt; localStorage.setItem('sachy.pzTheme', PZ.theme);
-    PZ.queue = null; renderPzSide(); pzLoad();
+  $('pzDaily').onclick = () => { PZ.tok++; PZ.loading = false; pzLoad(true); };
+  $('pzTheme').onchange = () => {
+    PZ.theme = $('pzTheme').value; localStorage.setItem('sachy.pzTheme', PZ.theme);
+    PZ.queue = null; PZ.tok++; PZ.loading = false; pzLoad();
   };
   $('opList').onclick = e => { const b = e.target.closest('[data-op]'); if (b) opStart(b.dataset.op); };
   $('opBack').onclick = () => { OP.tok++; OP.cur = null; setTrainTab('openings'); };
