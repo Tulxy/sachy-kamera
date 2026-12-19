@@ -264,8 +264,8 @@ end $$;
 create table if not exists public.profiles (
   id          uuid primary key references auth.users (id) on delete cascade,
   username    text not null check (username ~ '^[A-Za-z0-9_.-]{3,20}$'),
-  rating      integer not null default 1200,
-  peak_rating integer not null default 1200,
+  rating      integer not null default 400,
+  peak_rating integer not null default 400,
   games       integer not null default 0,
   wins        integer not null default 0,
   draws       integer not null default 0,
@@ -553,8 +553,8 @@ grant execute on function public.online_create(text, text, text, boolean, uuid) 
 create table if not exists public.ratings (
   user_id uuid not null references auth.users (id) on delete cascade,
   mode    text not null check (mode in ('bullet', 'blitz', 'rapid', 'classical')),
-  rating  integer not null default 1200,
-  peak    integer not null default 1200,
+  rating  integer not null default 400,
+  peak    integer not null default 400,
   games   integer not null default 0,
   wins    integer not null default 0,
   draws   integer not null default 0,
@@ -597,7 +597,7 @@ create or replace function public.online_mode(p_time text) returns text language
 
 create or replace function public.online_mode_rating(p_user uuid, p_time text) returns integer
 language sql stable security definer set search_path = public as $$
-  select coalesce((select rating from ratings where user_id = p_user and mode = online_mode(p_time)), 1200) $$;
+  select coalesce((select rating from ratings where user_id = p_user and mode = online_mode(p_time)), 400) $$;
 
 -- Elo po hodnocené partii: rating módu (K 40 / 20 po 30 partiích v módu) i celkový rating
 create or replace function public.online_rate() returns trigger
@@ -804,7 +804,7 @@ begin
   select * into g from online_games
    where status = 'waiting' and seek and invited is null and time_control = p_time and rated = coalesce(p_rated, true)
      and creator <> auth.uid() and created_at > now() - interval '15 minutes'
-   order by abs(coalesce(white_rating, black_rating, 1200) - r), created_at
+   order by abs(coalesce(white_rating, black_rating, 400) - r), created_at
    limit 1 for update skip locked;
   if found then
     update online_games set

@@ -2193,9 +2193,9 @@ function renderRatingsAll() {
 }
 
 // --- graf vývoje ratingu (SVG)
-// rating začíná na 1200 – pokud historie pokrývá všechny partie, přidá výchozí bod
+// rating začíná na 400 – pokud historie pokrývá všechny partie, přidá výchozí bod
 function withStart(pts, games) {
-  return pts.length && pts.length === games ? [{ rating: 1200, created_at: pts[0].created_at }, ...pts] : pts;
+  return pts.length && pts.length === games ? [{ rating: 400, created_at: pts[0].created_at }, ...pts] : pts;
 }
 function modeGames(p, rs, mode) {
   return mode === 'overall' ? p?.games : (rs || []).find(r => r.mode === mode)?.games;
@@ -2874,7 +2874,7 @@ const ACH = [
   { id: 'accuracy', cat: 'Zlepšování', name: 'Ostrostřelec', icon: 'target', shape: 'circle', col: ['#4fc1e9', '#1f78a8'], tiers: [80, 90, 95], goal: t => `Zahraj partii s přesností aspoň ${t} %.`, val: c => c.bestAcc, fmt: v => Math.floor(v) + ' %' },
   { id: 'online', cat: 'Online a přátelé', name: 'Online bojovník', icon: 'globe', shape: 'circle', col: ['#4fc1e9', '#2a5f9e'], tiers: [1, 10, 50], goal: t => `Odehraj ${n1(t, 'online partii', 'online partie', 'online partií')}.`, val: c => c.online },
   { id: 'onlinewin', cat: 'Online a přátelé', name: 'Vítěz po síti', icon: 'swords', shape: 'shield', col: ['#a0d468', '#5a8f2a'], tiers: [1, 10, 25], goal: t => `Vyhraj ${n1(t, 'online partii', 'online partie', 'online partií')}.`, val: c => c.onlineWins },
-  { id: 'rating', cat: 'Online a přátelé', name: 'Na vzestupu', icon: 'trend', shape: 'shield', col: ['#ffce54', '#c7861a'], tiers: [1300, 1500, 1800, 2000], goal: t => `Dosáhni ratingu ${t}.`, val: c => c.peak },
+  { id: 'rating', cat: 'Online a přátelé', name: 'Na vzestupu', icon: 'trend', shape: 'shield', col: ['#ffce54', '#c7861a'], tiers: [600, 800, 1200, 1600], goal: t => `Dosáhni ratingu ${t}.`, val: c => c.peak },
   { id: 'tempo', cat: 'Online a přátelé', name: 'Všestranný', icon: 'hourglass', shape: 'circle', col: ['#ac92ec', '#6449b0'], tiers: [2, 3, 4], goal: t => `Hraj online ve ${t} různých tempech (bullet, blitz, rapid, klasika).`, val: c => c.modes },
   { id: 'friends', cat: 'Online a přátelé', name: 'Společenský', icon: 'friend', shape: 'circle', col: ['#f5a3c7', '#c05a8a'], tiers: [1, 5, 10], goal: t => `Měj ${n1(t, 'přítele', 'přátele', 'přátel')}.`, val: c => c.friends },
 ];
@@ -2925,7 +2925,7 @@ function renderAchievements() {
   for (const { a, v, lvl } of st) {
     if (a.cat !== cat) { if (cat) html += '</div></div>'; cat = a.cat; html += `<div class="card"><div class="card-head"><h2>${cat}</h2></div><div class="ach-grid">`; }
     const max = lvl >= a.tiers.length, next = a.tiers[Math.min(lvl, a.tiers.length - 1)], prev = lvl ? a.tiers[lvl - 1] : 0;
-    const base = a.id === 'rating' ? (prev || 1200) : a.id === 'accuracy' ? 0 : prev;   // rating začíná na 1200
+    const base = a.id === 'rating' ? (prev || 400) : a.id === 'accuracy' ? 0 : prev;   // rating začíná na 400
     const pr = max ? 1 : Math.max(0, Math.min(1, (v - base) / (next - base)));
     const show = x => (a.fmt ? a.fmt(x) : x);
     html += `<div class="ach ${lvl ? 'on' : ''} ${max ? 'max' : ''}">${badgeSvg(a, lvl)}<div class="ach-info">
