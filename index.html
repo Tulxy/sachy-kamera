@@ -120,15 +120,17 @@
     <div class="panel" data-panel="game">
       <!-- nastavení nové hry -->
       <div id="setup">
-        <h3>Soupeř</h3>
-        <div class="seg" id="engineSeg">
-          <button data-engine="bot">Boti</button>
-          <button data-engine="stockfish">Stockfish</button>
-          <button data-engine="human">Dva hráči</button>
-          <button data-engine="online">Online</button>
+        <div class="subtabs setup-tabs" id="engineSeg">
+          <button data-tab="bot">Boti</button>
+          <button data-tab="coach">Trenér</button>
+          <button data-tab="stockfish">Stockfish</button>
+          <button data-tab="online">Online</button>
+          <button data-tab="human">Dva hráči</button>
+          <button data-tab="free">Volná deska</button>
+          <button data-tab="tri">Pro 3</button>
         </div>
-        <button class="tri-link" id="freeLink" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg>Volná deska: zkoušej tahy a vlastní pozice <span>›</span></button>
-        <button class="tri-link" data-tri="1" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/></svg>Šachy pro 3 hráče <span>›</span></button>
+        <p class="muted small tab-hint" id="tabHint"></p>
+        <div id="gameOpts">
         <div id="botBox" hidden>
           <div class="bot-hero" id="botHero"></div>
           <div id="botList" class="bot-list"></div>
@@ -157,11 +159,11 @@
 
         <label class="toggle card-toggle"><input type="checkbox" id="optLive"><span></span><div><b>Analýza během hry</b><small>Po každém tahu ukáže, jak dobrý byl (★ !! ?!), kdo je ve výhodě a nejlepší pokračování. V online partiích je vypnutá.</small></div></label>
 
-        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>Hrát s trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
 
         <label class="toggle card-toggle" id="thinkRow"><input type="checkbox" id="optThink"><span></span><div><b>Počítač přemýšlí jako člověk</b><small>Netáhne okamžitě: na tah si vezme čas podle tempa, fáze partie a složitosti pozice. Jeho hodiny přitom běží.</small></div></label>
 
         <button class="btn green big" id="play">Hrát</button>
+        </div>
 
         <div id="onlineBox" hidden>
           <h3>Máš kód od kamaráda?</h3>
@@ -187,12 +189,18 @@
           <button class="btn subtle" id="cancelInvite">Zrušit pozvánku</button>
         </div>
 
-        <details class="help pgn-import">
+        <div id="freeBox" hidden>
+          <button class="btn green big" id="freeLink" type="button">Otevřít volnou desku</button>
+          <details class="help pgn-import">
           <summary>Rozebrat partii z PGN</summary>
           <textarea id="pgnIn" rows="5" placeholder="Vlož zápis partie ve formátu PGN (např. z chess.com nebo lichess)"></textarea>
           <button class="btn" id="pgnLoad">Rozebrat partii</button>
           <div id="pgnMsg" class="small"></div>
-        </details>
+          </details>
+        </div>
+        <div id="triBox" hidden>
+          <button class="btn green big" data-tri="1" type="button">Otevřít šachy pro 3</button>
+        </div>
       </div>
 
       <!-- probíhající hra -->

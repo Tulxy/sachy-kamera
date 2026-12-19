@@ -1151,3 +1151,11 @@ a, .card-head a { color: var(--accent); }
 #edFen { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
 #editor .btn.big { width: 100%; margin-top: 12px; }
 #editor .ed-back { width: 100%; margin-top: 6px; }
+
+/* spouštění partie: záložky podle druhu hry */
+.setup-tabs { margin: 0 -4px; flex: none; flex-wrap: wrap; overflow: visible; gap: 0 2px; }
+.setup-tabs button { padding: 10px 10px; }
+.tab-hint { margin: 10px 0 2px; }
+#freeBox, #triBox { margin-top: 14px; }
+#freeBox .btn.big, #triBox .btn.big { width: 100%; }
+#freeBox .pgn-import { margin-top: 14px; }
