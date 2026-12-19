@@ -153,6 +153,8 @@
 
         <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>Hrát s trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
 
+        <label class="toggle card-toggle" id="thinkRow"><input type="checkbox" id="optThink"><span></span><div><b>Počítač přemýšlí jako člověk</b><small>Netáhne okamžitě: na tah si vezme čas podle tempa, fáze partie a složitosti pozice. Jeho hodiny přitom běží.</small></div></label>
+
         <button class="btn green big" id="play">Hrát</button>
 
         <div id="onlineBox" hidden>
@@ -224,16 +226,28 @@
       <div id="review" hidden>
         <div class="rv-head">
           <div class="rv-title">Rozbor partie</div>
-          <div class="muted small" id="rvProgress"></div>
+          <select id="rvDepth" title="Jak důkladně počítat">
+            <option value="fast">Rychlý</option><option value="std">Standardní</option><option value="deep">Hloubkový</option>
+          </select>
         </div>
+        <div class="rv-prog" id="rvProg"><div class="rv-bar"><i id="rvBar"></i></div><span class="muted small" id="rvProgress"></span></div>
         <div class="rv-acc">
-          <div><span class="ck w"></span><b id="accW">–</b><small>přesnost</small></div>
-          <div><span class="ck b"></span><b id="accB">–</b><small>přesnost</small></div>
+          <div class="rvp"><span class="ck w"></span><div class="rvp-n"><span id="rvNameW">Bílý</span><small>přesnost</small></div><b id="accW">–</b></div>
+          <div class="rvp"><span class="ck b"></span><div class="rvp-n"><span id="rvNameB">Černý</span><small>přesnost</small></div><b id="accB">–</b></div>
         </div>
-        <svg id="rvGraph" viewBox="0 0 400 80" preserveAspectRatio="none"></svg>
-        <table class="rv-counts" id="rvCounts"></table>
+        <div class="rv-graph-wrap"><svg id="rvGraph" viewBox="0 0 400 100" preserveAspectRatio="none"></svg><div class="rv-tip" id="rvTip" hidden></div></div>
         <div class="rv-comment" id="rvComment"></div>
-        <div class="moves" id="rvMoves"></div>
+        <div class="rv-tabs" id="rvTabs">
+          <button data-rvt="moves" class="on">Tahy</button><button data-rvt="sum">Přehled</button>
+          <span class="grow"></span>
+          <button class="rv-err" id="rvErrPrev" title="Předchozí chyba">‹ chyba</button><button class="rv-err" id="rvErrNext" title="Další chyba">chyba ›</button>
+        </div>
+        <div id="rvPaneMoves" class="rv-pane"><div class="moves" id="rvMoves"></div></div>
+        <div id="rvPaneSum" class="rv-pane" hidden>
+          <table class="rv-counts" id="rvCounts"></table>
+          <div class="rv-sub">Přesnost podle fáze partie</div>
+          <table class="rv-phases" id="rvPhases"></table>
+        </div>
         <div class="controls">
           <button class="ibtn" id="rvFirst" title="Začátek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-8 6 8 6Z"/></svg><span>Začátek</span></button>
           <button class="ibtn" id="rvPrev" title="Předchozí tah (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Zpět</span></button>

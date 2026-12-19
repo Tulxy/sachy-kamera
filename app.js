@@ -85,7 +85,7 @@ const PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 const DEFAULTS = {
   theme: 'green', pieces: 'cburnett', coords: true, dots: true, sound: true, voice: true,
   engine: 'bot', levels: { builtin: 1, stockfish: 3, human: 0, online: 0, bot: 3 }, color: 'w', time: '10+0',
-  mode: 'physical', threshold: 20, auto: false, hint: false, rated: true, live: true, coach: false, qtime: '10+0',
+  mode: 'physical', threshold: 20, auto: false, hint: false, rated: true, live: true, coach: false, qtime: '10+0', botThink: true, rvDepth: 'std',
 };
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('sachy.settings') || '{}'));
 // uložené nastavení ze starší verze nemusí znát úrovně nových soupeřů
@@ -493,18 +493,38 @@ function playerMove(m, snap, alts) {
   else engineTurn();
 }
 
+// Kolik by nad tahem přemýšlel člověk: podle zbývajícího času, fáze partie a složitosti pozice
+function botThinkMs(fen, me, mv) {
+  const g = new Chess(fen), legal = g.moves().length, moveNo = Math.floor(G.chess.history().length / 2) + 1;
+  let t = CK.enabled ? CK.t[me] / Math.max(20, 42 - moveNo * 0.5) + CK.inc * 0.8 : 2400;
+  t *= moveNo <= 5 ? 0.15 : moveNo <= 10 ? 0.45 : 1;          // zahájení se hraje rychle „z hlavy“
+  const lm = G.lastMove;
+  if (legal <= 2) t *= 0.25;                                   // skoro jediný tah
+  else if (lm?.captured && mv.to === lm.to) t *= 0.35;         // braní zpět
+  if (g.inCheck()) t *= 0.8;
+  if (legal > 35) t *= 1.25;
+  t *= Math.exp((Math.random() - 0.5) * 1.1);                  // někdy rychleji, někdy déle
+  if (CK.enabled) t = Math.min(t, CK.t[me] * 0.12);
+  return Math.max(350, Math.min(t, CK.enabled ? 60000 : 6000));
+}
+
 async function engineTurn() {
   setPhase('thinking');
   const me = opp(G.player);
   clockStart(me);
-  setStatus('Počítač přemýšlí…');
+  setStatus(G.engine === 'bot' ? `${ENGINES.bot.levels[G.level]?.name || 'Bot'} přemýšlí…` : 'Počítač přemýšlí…');
   const id = ++G.reqId, fen = G.chess.fen();
   const maxTime = CK.enabled ? Math.max(80, CK.t[me] / 30 + CK.inc * 0.7) : undefined;
   const t0 = performance.now();
   let move;
   try { move = await getEngine(G.engine).bestMove(fen, G.level, maxTime); }
   catch (e) { if (id === G.reqId) setStatus('Engine selhal', String(e?.message || e), true); return; }
-  if (G.mode === 'screen') { const wait = 350 - (performance.now() - t0); if (wait > 0) await sleep(wait); }
+  if (cfg.botThink && move && id === G.reqId) {
+    let guess = null;
+    try { guess = new Chess(fen).move(move); } catch { /* níže */ }
+    const wait = (guess ? botThinkMs(fen, me, guess) : 0) - (performance.now() - t0);
+    if (wait > 0) await sleep(wait);
+  } else if (G.mode === 'screen') { const wait = 350 - (performance.now() - t0); if (wait > 0) await sleep(wait); }
   if (id !== G.reqId || G.phase !== 'thinking' || !move) return;
   clockStop(true);
   let mv;
@@ -741,7 +761,9 @@ function updateSetup() {
   $('botBox').hidden = !botEng;
   if (botEng) renderBots();
   $('coachRow').hidden = human || net;
+  $('thinkRow').hidden = human || net;
   $('optCoach').checked = !!cfg.coach;
+  $('optThink').checked = cfg.botThink !== false;
   $('onlineBox').hidden = !net || !$('invite').hidden;
   $('ratedChk').checked = cfg.rated !== false;
   $('play').textContent = net ? 'Vytvořit pozvánku' : 'Hrát';
@@ -770,6 +792,7 @@ function buildSetup() {
   $('level').oninput = e => { cfg.levels[cfg.engine] = +e.target.value; updateSetup(); };
   $('ratedChk').onchange = e => { cfg.rated = e.target.checked; save(); };
   $('optCoach').onchange = e => { cfg.coach = e.target.checked; save(); };
+  $('optThink').onchange = e => { cfg.botThink = e.target.checked; save(); };
   $('timeChips').innerHTML = TIMES.map(([id, label, sub]) => `<button data-time="${id}">${label}<small>${sub}</small></button>`).join('');
   document.querySelectorAll('#timeChips button').forEach(b => b.onclick = () => { cfg.time = b.dataset.time; updateSetup(); });
   updateKings();
@@ -917,24 +940,30 @@ const fmtEval = e => e.label || (e.mate != null ? 'M' + Math.abs(e.mate) : (e.cp
 const uciArrow = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), color: 'rgba(129,182,76,.85)' });
 
 // Hodnocení pozice z pohledu bílého + nejlepší tah. Výsledky se pamatují (rozbor pak nemusí počítat znovu).
+// Hloubka: živá analýza je rychlá, rozbor počítá déle a přesněji (Stockfish 17.1)
+const EVAL_PROF = { live: { depth: 16, time: 700 }, fast: { depth: 14, time: 600 }, std: { depth: 18, time: 1800 }, deep: { depth: 22, time: 5000 } };
 const evalPending = new Map();
-function evalFen(fen) {
-  if (evalCache.has(fen)) return Promise.resolve(evalCache.get(fen));
-  if (!evalPending.has(fen)) evalPending.set(fen, evalFenRun(fen).finally(() => evalPending.delete(fen)));
-  return evalPending.get(fen);
+const cachedEval = (fen, prof = 'live') => { const e = evalCache.get(fen); return e && (e.label || (e.d || 0) >= EVAL_PROF[prof].depth) ? e : null; };
+function evalFen(fen, prof = 'live') {
+  const hit = cachedEval(fen, prof);
+  if (hit) return Promise.resolve(hit);
+  const key = fen + '|' + prof;
+  if (!evalPending.has(key)) evalPending.set(key, evalFenRun(fen, prof).finally(() => evalPending.delete(key)));
+  return evalPending.get(key);
 }
-async function evalFenRun(fen) {
+async function evalFenRun(fen, prof = 'live') {
   const g = new Chess(fen);
   let e;
   if (g.isCheckmate()) e = { cp: g.turn() === 'w' ? -MATE_CP : MATE_CP, mate: null, best: null, label: '#' };
   else if (g.isGameOver()) e = { cp: 0, mate: null, best: null, label: '½' };
   else {
-    const r = await getEngine('analysis').analyze(fen);
+    const r = await getEngine('analysis').analyze(fen, EVAL_PROF[prof]);
     const s = g.turn() === 'w' ? 1 : -1;
     const flip = x => (x ? { cp: s * x.cp, mate: x.mate == null ? null : s * x.mate } : null);
-    e = { ...flip(r), best: r.best, second: flip(r.second), line: r.line || [] };
+    e = { ...flip(r), best: r.best, second: flip(r.second), line: r.line || [], d: EVAL_PROF[prof].depth };
   }
-  evalCache.set(fen, e);
+  const old = evalCache.get(fen);
+  if (!old || (old.d || 0) <= (e.d || 0)) evalCache.set(fen, e);
   return e;
 }
 
@@ -1103,30 +1132,48 @@ function startReview() {
   const c = new Chess();
   RV.fens = [c.fen()]; RV.moves = [];
   for (const m of RV.game.history({ verbose: true })) { RV.moves.push(c.move(m.san)); RV.fens.push(c.fen()); }
-  RV.evals = RV.fens.map(f => evalCache.get(f) || null);
+  RV.evals = RV.fens.map(f => cachedEval(f, cfg.rvDepth));
   RV.active = true;
   setPhase('review');
   $('result').hidden = true;
   showTab('game');
   $('setup').hidden = true; $('live').hidden = true; $('review').hidden = false;
   placeVideo();
+  rvNames();
+  $('rvDepth').value = cfg.rvDepth;
   renderReviewStats();
   rvGo(RV.fens.length - 1);
   runReview();
+}
+function rvNames() {
+  const h = RV.game.header?.() || {}, me = (account.currentUser() && account.displayName(account.currentUser())) || 'Ty';
+  let w = h.White, b = h.Black;
+  if (!w || w === '?') {
+    const opp = G.engine === 'bot' ? ENGINES.bot.levels[G.level]?.name : G.engine === 'online' ? G.oppName || 'Soupeř'
+      : G.engine === 'stockfish' ? 'Stockfish' : G.engine === 'builtin' ? 'Počítač' : null;
+    [w, b] = !opp ? ['Bílý', 'Černý'] : G.player === 'w' ? [me, opp] : [opp, me];
+  }
+  $('rvNameW').textContent = w; $('rvNameB').textContent = b;
+}
+// skok na další / předchozí chybu (nepřesnost, chyba, hrubá chyba)
+function rvJump(dir) {
+  const bad = ['inaccuracy', 'mistake', 'blunder'];
+  for (let i = RV.idx + dir; i >= 1 && i < RV.fens.length; i += dir) if (bad.includes(classify(i)?.cls)) { rvGo(i); return; }
+  toast(dir > 0 ? 'Dál už žádná chyba není.' : 'Před tímto tahem žádná chyba není.');
 }
 
 async function runReview() {
   const tok = ++RV.tok, n = RV.fens.length;
   for (let i = 0; i < n; i++) {
     if (RV.evals[i]) continue;
-    $('rvProgress').textContent = `Analyzuji… ${Math.round(i / n * 100)} %`;
-    try { RV.evals[i] = await evalFen(RV.fens[i]); }
+    rvProgress(i / n);
+    try { RV.evals[i] = await evalFen(RV.fens[i], cfg.rvDepth); }
     catch { if (tok === RV.tok) $('rvProgress').textContent = 'Stockfish se nepodařilo načíst (napoprvé je potřeba internet).'; return; }
     if (tok !== RV.tok) return;
     renderReviewStats();
     rvGo(RV.idx);
   }
-  $('rvProgress').textContent = 'Hotovo';
+  rvProgress(1);
   renderReviewStats();
   rvGo(RV.idx);
   // přesnost uložíme k partii v historii
@@ -1136,38 +1183,83 @@ async function runReview() {
   }
 }
 
+// Přesnost partie jako na lichess: vážený průměr (váha = jak divoká byla pozice) a harmonický průměr, zprůměrované
+function gameAccuracy(S = RV) {
+  const n = S.moves.length;
+  if (!n || S.evals.some(e => !e)) return null;
+  const wp = S.evals.map(e => winPct(evCp(e)));
+  const ws = Math.max(2, Math.min(8, Math.floor(n / 10)));
+  const windows = [];
+  for (let k = 0; k < ws - 2; k++) windows.push(wp.slice(0, ws));
+  for (let i = 0; i + ws <= wp.length; i++) windows.push(wp.slice(i, i + ws));
+  const sd = xs => { const m = xs.reduce((a, x) => a + x, 0) / xs.length; return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / xs.length); };
+  const out = {};
+  for (const c of ['w', 'b']) {
+    let sw = 0, swa = 0, inv = 0, k = 0;
+    for (let i = 1; i <= n; i++) {
+      if (S.moves[i - 1].color !== c) continue;
+      const r = classify(i, S), w = Math.max(0.5, Math.min(12, sd(windows[i - 1] || windows.at(-1))));
+      sw += w; swa += w * r.acc; inv += 1 / Math.max(r.acc, 1); k++;
+    }
+    out[c] = k ? +(((swa / sw) + (k / inv)) / 2).toFixed(1) : null;
+  }
+  return out;
+}
+// fáze: zahájení (prvních 10 tahů), koncovka (málo figur), jinak střední hra
+function phaseOf(fen, ply) {
+  const V = { n: 3, b: 3, r: 5, q: 9 };
+  let m = 0;
+  for (const ch of fen.split(' ')[0]) m += V[ch.toLowerCase()] || 0;
+  return m <= 26 ? 'end' : ply <= 20 ? 'open' : 'mid';
+}
+const PHASE_NAME = { open: 'Zahájení', mid: 'Střední hra', end: 'Koncovka' };
 function renderReviewStats() {
-  const acc = { w: [], b: [] }, cnt = { w: {}, b: {} };
+  const acc = { w: [], b: [] }, cnt = { w: {}, b: {} }, ph = { w: {}, b: {} };
   for (let i = 1; i < RV.fens.length; i++) {
     const r = classify(i);
     if (!r) continue;
-    const c = RV.moves[i - 1].color;
+    const c = RV.moves[i - 1].color, p = phaseOf(RV.fens[i - 1], i);
     acc[c].push(r.acc);
     cnt[c][r.cls] = (cnt[c][r.cls] || 0) + 1;
+    (ph[c][p] ||= []).push(r.acc);
   }
-  const avg = a => (a.length ? (a.reduce((s, x) => s + x, 0) / a.length).toFixed(1) : '–');
-  RV.acc = { w: acc.w.length ? +avg(acc.w) : null, b: acc.b.length ? +avg(acc.b) : null };
-  $('accW').textContent = avg(acc.w);
-  $('accB').textContent = avg(acc.b);
+  const avg = a => (a?.length ? (a.reduce((s, x) => s + x, 0) / a.length).toFixed(1) : '–');
+  const full = gameAccuracy();
+  RV.acc = full || { w: acc.w.length ? +avg(acc.w) : null, b: acc.b.length ? +avg(acc.b) : null };
+  $('accW').textContent = RV.acc.w ?? '–';
+  $('accB').textContent = RV.acc.b ?? '–';
   $('rvCounts').innerHTML = Object.entries(CLS).map(([k, [sym, name]]) =>
-    `<tr><td>${cnt.w[k] || 0}</td><td><span class="cls ${k}">${sym}</span> ${name}</td><td>${cnt.b[k] || 0}</td></tr>`).join('');
+    `<tr class="${cnt.w[k] || cnt.b[k] ? '' : 'zero'}"><td>${cnt.w[k] || 0}</td><td><span class="cls ${k}">${sym}</span> ${name}</td><td>${cnt.b[k] || 0}</td></tr>`).join('');
+  const icon = v => (v === '–' ? '' : v >= 90 ? 'great' : v >= 75 ? 'good' : v >= 55 ? 'inaccuracy' : 'blunder');
+  $('rvPhases').innerHTML = '<tr><th></th><th>Bílý</th><th>Černý</th></tr>' + Object.entries(PHASE_NAME).map(([k, name]) => {
+    const a = avg(ph.w[k]), b = avg(ph.b[k]);
+    return `<tr><td>${name}</td><td><span class="ph ${icon(a)}">${a}</span></td><td><span class="ph ${icon(b)}">${b}</span></td></tr>`;
+  }).join('');
+}
+function rvProgress(f) {
+  $('rvBar').style.width = Math.round(f * 100) + '%';
+  $('rvProg').classList.toggle('done', f >= 1);
+  $('rvProgress').textContent = f >= 1 ? `Hotovo · ${{ fast: 'rychlý', std: 'standardní', deep: 'hloubkový' }[cfg.rvDepth]} rozbor` : `Analyzuji… ${Math.round(f * 100)} %`;
 }
 
 function renderGraph() {
-  const n = RV.fens.length - 1, W = 400, H = 80;
+  const n = RV.fens.length - 1, W = 400, H = 100;
   const x = i => (n ? (i / n) * W : 0), y = e => H - winPct(evCp(e)) / 100 * H;
-  let d = `M0,${H}`, last = 0;
-  for (let i = 0; i <= n && RV.evals[i]; i++) { d += ` L${x(i)},${y(RV.evals[i])}`; last = i; }
-  d += ` L${x(last)},${H} Z`;
-  const col = { inaccuracy: '#e6b422', mistake: '#e58f2a', blunder: '#ca3431' };
+  let d = `M0,${H / 2}`, line = '', last = 0;
+  for (let i = 0; i <= n && RV.evals[i]; i++) { d += ` L${x(i).toFixed(1)},${y(RV.evals[i]).toFixed(1)}`; line += `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(RV.evals[i]).toFixed(1)} `; last = i; }
+  d += ` L${x(last)},${H} L0,${H} Z`;
+  const col = { inaccuracy: '#f0c03a', mistake: '#f09a3a', blunder: '#e5484d', brilliant: '#26c2b9', great: '#6aa4d8', tricky: '#b47ad6' };
   let dots = '';
   for (let i = 1; i <= n; i++) {
     const r = classify(i);
-    if (r && col[r.cls]) dots += `<rect x="${x(i) - 2.5}" y="${y(RV.evals[i]) - 2.5}" width="5" height="5" fill="${col[r.cls]}"/>`;
+    if (r && col[r.cls]) dots += `<circle cx="${x(i)}" cy="${y(RV.evals[i])}" r="3.2" fill="${col[r.cls]}" stroke="#1d1c1a" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   }
-  $('rvGraph').innerHTML = `<path d="${d}" fill="#f0f0f0"/>
-    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#888" stroke-width="1" stroke-dasharray="3 3"/>
-    <line x1="${x(RV.idx)}" y1="0" x2="${x(RV.idx)}" y2="${H}" stroke="#81b64c" stroke-width="2"/>${dots}`;
+  const cur = RV.evals[RV.idx] ? `<circle cx="${x(RV.idx)}" cy="${y(RV.evals[RV.idx])}" r="4.5" fill="#81b64c" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '';
+  $('rvGraph').innerHTML = `<defs><linearGradient id="rvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#d9d7d2"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="#2b2926"/><path d="${d}" fill="url(#rvg)"/>
+    <path d="${line}" fill="none" stroke="#9a9792" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#7d7a75" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+    <line x1="${x(RV.idx)}" y1="0" x2="${x(RV.idx)}" y2="${H}" stroke="#81b64c" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}${cur}`;
 }
 
 function renderReviewMoves() {
@@ -1198,12 +1290,13 @@ function rvGo(i) {
   G.noAnim = true;
   render();
   renderEvalBar(e);
-  let html = '<b>Výchozí pozice</b>';
+  let html = '<div class="rvc-main"><div class="rvc-ico"></div><div><b>Výchozí pozice</b>';
   if (k) {
     const m = RV.moves[k - 1];
-    html = `<b>${Math.ceil(k / 2)}${m.color === 'w' ? '.' : '…'} ${czSan(m.san)}</b>`;
+    html = `<div class="rvc-main"><div class="rvc-ico ${r ? 'cls ' + r.cls : ''}">${r ? CLS[r.cls][0] : '<span class="spinner sm"></span>'}</div><div>
+      <b>${Math.ceil(k / 2)}${m.color === 'w' ? '.' : '…'} ${czSan(m.san)}</b>`;
     if (r) {
-      html += ` <span class="cls ${r.cls}">${CLS[r.cls][0]}</span> ${CLS[r.cls][1]}`;
+      html += ` <span class="rvc-cls ${r.cls}">${CLS[r.cls][1].toLowerCase()}</span>`;
       if (CLS_INFO[r.cls]) {
         let info = CLS_INFO[r.cls];
         if (r.cls === 'tricky' && e?.best) {
@@ -1219,12 +1312,16 @@ function rvGo(i) {
         try {
           const b = prev.best, mv = { from: b.slice(0, 2), to: b.slice(2, 4) };
           if (b[4]) mv.promotion = b[4];
-          html += `<br><span class="muted">Nejlepší bylo ${czSan(new Chess(RV.fens[k - 1]).move(mv).san)}</span>`;
+          html += `<div class="rvc-best">Nejlepší bylo <b>${czSan(new Chess(RV.fens[k - 1]).move(mv).san)}</b></div>`;
+          if (prev.line?.length > 1) html += `<div class="rvc-line">${sanLine(RV.fens[k - 1], prev.line.slice(0, 8))}</div>`;
         } catch { /* nic */ }
       }
     } else html += ' <span class="muted">– analyzuji…</span>';
   }
-  if (e) html += `<br><span class="muted">Hodnocení: ${fmtEval(e)}</span>`;
+  html += '</div>';
+  if (e) html += `<span class="rvc-eval ${evCp(e) >= 0 ? 'w' : 'b'}">${fmtEval(e)}</span>`;
+  html += '</div>';
+  if (e && !(k && r && prev?.best && played !== prev.best) && e.line?.length) html += `<div class="rvc-line"><span class="muted">Pokračování:</span> ${sanLine(RV.fens[k], e.line.slice(0, 8))}</div>`;
   $('rvComment').innerHTML = html;
   renderReviewMoves();
   renderGraph();
@@ -1245,6 +1342,23 @@ $('reviewBtn').onclick = startReview;
 $('resultReview').onclick = startReview;
 $('rvClose').onclick = closeReview;
 $('rvFirst').onclick = () => rvGo(0);
+$('rvErrPrev').onclick = () => rvJump(-1);
+$('rvErrNext').onclick = () => rvJump(1);
+document.querySelectorAll('#rvTabs [data-rvt]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#rvTabs [data-rvt]').forEach(x => x.classList.toggle('on', x === b));
+  $('rvPaneMoves').hidden = b.dataset.rvt !== 'moves'; $('rvPaneSum').hidden = b.dataset.rvt !== 'sum';
+});
+$('rvDepth').onchange = e => { cfg.rvDepth = e.target.value; save(); RV.evals = RV.fens.map(f => cachedEval(f, cfg.rvDepth)); renderReviewStats(); rvGo(RV.idx); runReview(); };
+$('rvGraph').onmousemove = e => {
+  const r = $('rvGraph').getBoundingClientRect(), n = RV.fens.length - 1, i = Math.round((e.clientX - r.left) / r.width * n);
+  const ev = RV.evals[i], tip = $('rvTip');
+  if (!ev || i < 0 || i > n) { tip.hidden = true; return; }
+  const m = i ? RV.moves[i - 1] : null, c = i ? classify(i) : null;
+  tip.innerHTML = `${m ? `${Math.ceil(i / 2)}${m.color === 'w' ? '.' : '…'} ${czSan(m.san)}` : 'Start'} <b>${fmtEval(ev)}</b>${c && CLS[c.cls] ? ` <span class="cls ${c.cls}">${CLS[c.cls][0]}</span>` : ''}`;
+  tip.hidden = false;
+  tip.style.left = Math.min(r.width - 90, Math.max(0, e.clientX - r.left - 45)) + 'px';
+};
+$('rvGraph').onmouseleave = () => { $('rvTip').hidden = true; };
 $('rvPrev').onclick = () => rvGo(RV.idx - 1);
 $('rvNext').onclick = () => rvGo(RV.idx + 1);
 $('rvLast').onclick = () => rvGo(RV.fens.length - 1);
@@ -1457,6 +1571,7 @@ function showAccount(user, event) {
   $('authCard').hidden = !!user;
   $('accIn').hidden = !user;
   $('tabAccount').textContent = user ? account.displayName(user) : 'Přihlásit';
+  if (user) syncBotRecords(); else botSyncUser = null;
   if (user) {
     if (event === undefined || event === 'SIGNED_IN') checkInviteLink();
     $('accName').textContent = account.displayName(user);
@@ -2570,6 +2685,33 @@ function renderBots() {
   });
   $('botList').innerHTML = html;
 }
+// Synchronizace přes účet: po přihlášení sloučí místní a uloženou bilanci (u každého čísla vyšší hodnota)
+let botSyncUser = null;
+async function syncBotRecords() {
+  const u = account.currentUser();
+  if (!u || botSyncUser === u.id) return;
+  botSyncUser = u.id;
+  try {
+    const rows = await social.botRecords();
+    const changed = [];
+    for (const row of rows) {
+      const r = botRec(row.bot), m = { w: Math.max(r.w, row.w), l: Math.max(r.l, row.l), d: Math.max(r.d, row.d), stars: Math.max(r.stars, row.stars) };
+      BOTREC[row.bot] = m;
+    }
+    for (const k of Object.keys(BOTREC)) {
+      const row = rows.find(x => x.bot === +k), r = BOTREC[k];
+      if (!row || row.w !== r.w || row.l !== r.l || row.d !== r.d || row.stars !== r.stars) changed.push(+k);
+    }
+    localStorage.setItem('sachy.bots', JSON.stringify(BOTREC));
+    if (changed.length) await pushBotRecords(changed);
+    if (cfg.engine === 'bot' && !$('botBox').hidden) renderBots();
+  } catch { botSyncUser = null; }   // tabulka ještě není nebo výpadek – zůstává místní bilance
+}
+async function pushBotRecords(ids) {
+  if (!account.currentUser() || botSyncUser !== account.currentUser().id) return;
+  try { await social.saveBotRecords(ids.map(i => ({ bot: i, ...botRec(i) }))); } catch { /* zkusíme při dalším přihlášení */ botSyncUser = null; }
+}
+
 // materiál z pohledu bota (z FEN), podle něj bot pozná chybu soupeře nebo svou ztrátu
 function botBalance(fen) {
   const V = { p: 1, n: 3, b: 3, r: 5, q: 9 };
@@ -2604,6 +2746,7 @@ function botResult(title) {
   r.stars = Math.max(r.stars, stars);
   BOTREC[i] = r;
   localStorage.setItem('sachy.bots', JSON.stringify(BOTREC));
+  pushBotRecords([i]);
   if (!stars) return;
   const why = stars === 3 ? 'bez nápovědy a bez vracení tahů' : stars === 2 ? 'bez nápovědy' : 's nápovědou – zkus to i bez ní';
   const el = $('resultRating');

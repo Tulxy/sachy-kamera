@@ -829,3 +829,26 @@ grant execute on function public.online_seek(text, text, boolean) to authenticat
 -- =====================================================================
 alter table public.games drop constraint if exists games_opponent_check;
 alter table public.games add constraint games_opponent_check check (opponent in ('builtin', 'stockfish', 'human', 'online', 'bot'));
+
+-- =====================================================================
+-- Bilance proti botům (výhry, prohry, remízy, nejlepší hvězdičky) – synchronizace mezi zařízeními
+-- =====================================================================
+create table if not exists public.bot_records (
+  user_id    uuid not null references auth.users (id) on delete cascade default auth.uid(),
+  bot        smallint not null check (bot between 0 and 63),
+  w          integer not null default 0 check (w between 0 and 100000),
+  l          integer not null default 0 check (l between 0 and 100000),
+  d          integer not null default 0 check (d between 0 and 100000),
+  stars      smallint not null default 0 check (stars between 0 and 3),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, bot)
+);
+alter table public.bot_records enable row level security;
+drop policy if exists "bot_records own select" on public.bot_records;
+drop policy if exists "bot_records own insert" on public.bot_records;
+drop policy if exists "bot_records own update" on public.bot_records;
+create policy "bot_records own select" on public.bot_records for select to authenticated using (user_id = auth.uid());
+create policy "bot_records own insert" on public.bot_records for insert to authenticated with check (user_id = auth.uid());
+create policy "bot_records own update" on public.bot_records for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.bot_records from anon, public;
+grant select, insert, update on public.bot_records to authenticated;

@@ -731,3 +731,54 @@ dialog.sheet::backdrop { background: rgba(10,10,9,.55); backdrop-filter: blur(4p
 .res-bot svg:not(.bot-av svg) { width: 18px; height: 18px; vertical-align: -3px; }
 .res-bot .stars { font-size: 20px; }
 .res-bot small { color: var(--muted); }
+
+/* --- rozbor partie (nový vzhled) --- */
+#review { gap: 10px; }
+#review .rv-acc { margin-top: 0; }
+.rv-head select { background: var(--panel2); color: inherit; border: 1px solid #45423e; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px; }
+.rv-prog { display: flex; align-items: center; gap: 10px; }
+.rv-bar { flex: 1; height: 4px; background: #3a3835; border-radius: 2px; overflow: hidden; }
+.rv-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #81b64c, #a6d86e); transition: width .3s; }
+.rv-prog.done .rv-bar { display: none; }
+.rvp { background: var(--panel2); border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rvp .ck { width: 26px; height: 26px; flex: none; }
+.rvp-n { display: flex; flex-direction: column; min-width: 0; flex: 1; font-weight: 700; font-size: 13px; }
+.rvp-n span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rvp-n small { color: var(--muted); font-weight: 600; font-size: 11px; }
+.rvp b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.rv-graph-wrap { position: relative; }
+#rvGraph { height: 96px; margin-top: 0; border-radius: 10px; background: #2b2926; }
+.rv-tip { position: absolute; top: -30px; width: 90px; text-align: center; background: #111; color: #eee; font-size: 12px; padding: 4px 6px; border-radius: 6px; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.rv-tip .cls { transform: scale(.85); }
+.rv-comment { margin-top: 0; padding: 12px; border-radius: 12px; }
+.rvc-main { display: flex; gap: 10px; align-items: flex-start; }
+.rvc-main > div:nth-child(2) { flex: 1; min-width: 0; line-height: 1.45; }
+.rvc-ico { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 800 14px/1 sans-serif; margin: 0; background: #3a3835; color: #fff; }
+.rvc-ico.cls { min-width: 32px; height: 32px; border-radius: 50%; font-size: 14px; margin: 0; vertical-align: 0; }
+.rvc-cls { font-weight: 700; }
+.rvc-cls.best, .rvc-cls.excellent, .rvc-cls.good { color: #95c95f; } .rvc-cls.brilliant { color: #2fd0c6; } .rvc-cls.great { color: #79b0e0; }
+.rvc-cls.tricky { color: #c58be0; } .rvc-cls.inaccuracy { color: #f0c03a; } .rvc-cls.mistake { color: #f09a3a; } .rvc-cls.blunder { color: #f0605f; }
+.rvc-best { margin-top: 2px; font-size: 13px; color: #d6d4cf; }
+.rvc-line { margin-top: 6px; font-size: 12px; color: #bdbab4; line-height: 1.5; }
+.rvc-eval { flex: none; font: 800 13px/1 ui-monospace, Menlo, monospace; padding: 6px 8px; border-radius: 6px; }
+.rvc-eval.w { background: #f2f1ee; color: #1b1a18; } .rvc-eval.b { background: #111; color: #eee; border: 1px solid #444; }
+.rv-tabs { display: flex; gap: 4px; align-items: center; }
+.rv-tabs button { padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 13px; color: var(--muted); }
+.rv-tabs button.on { background: var(--panel2); color: #fff; }
+.rv-tabs .rv-err { padding: 6px 8px; font-size: 12px; background: #3a2c1e; color: #f3b26a; }
+.rv-tabs .rv-err:hover { background: #4a3622; }
+.rv-pane { flex: 1; min-height: 120px; overflow: auto; display: flex; flex-direction: column; }
+.rv-pane .moves { flex: 1; }
+.rv-counts { margin-top: 0; }
+.rv-counts tr.zero { opacity: .35; }
+.rv-counts td { padding: 4px; }
+.rv-sub { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
+.rv-phases { width: 100%; font-size: 13px; border-collapse: collapse; }
+.rv-phases th { font-size: 11px; color: var(--muted); font-weight: 700; text-align: center; padding: 3px; }
+.rv-phases td { padding: 5px 4px; text-align: center; } .rv-phases td:first-child { text-align: left; color: #d6d4cf; }
+.ph { display: inline-block; min-width: 48px; padding: 3px 6px; border-radius: 6px; font-weight: 800; background: #3a3835; }
+.ph.great { background: #24402a; color: #8fe08a; } .ph.good { background: #2f3a22; color: #b9d98a; }
+.ph.inaccuracy { background: #3d3520; color: #f0c03a; } .ph.blunder { background: #40221f; color: #f0605f; }
+.rv-tabs button { background: transparent; border: 0; box-shadow: none; }
+.rv-tabs button.on { background: #3c3a37; color: #fff; }
+.rv-tabs .rv-err { background: #3a2c1e; }

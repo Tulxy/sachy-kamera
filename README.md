@@ -114,3 +114,10 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 
 - Po úpravě souborů se nová verze projeví po druhém načtení (service worker drží cache).
 - Figurky jsou ze sad lichess.org (různé licence, např. CC BY-SA), Stockfish je GPL.
+
+### Rozbor partie
+- Počítá **Stockfish 17.1** (NNUE, WebAssembly) přímo v aplikaci – výrazně přesnější než dřív. Hloubka: rychlý / standardní / hloubkový.
+- Přesnost partie se počítá jako na lichess (vážený a harmonický průměr), navíc přesnost podle fáze partie (zahájení, střední hra, koncovka).
+- Graf hodnocení s popisky po najetí myší, skok na předchozí/další chybu, nejlepší pokračování u každého tahu.
+- Volba **Počítač přemýšlí jako člověk**: bot netáhne okamžitě, čas na tah si bere podle tempa, fáze partie a složitosti pozice.
+- Bilance proti botům se po přihlášení synchronizuje přes účet.

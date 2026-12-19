@@ -1,6 +1,8 @@
 // engines.js – jednotné rozhraní pro vestavěný engine a Stockfish
 
 export const SF_URL = 'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
+// Silný Stockfish 17.1 (NNUE, WebAssembly) přímo v aplikaci – pro rozbor a analýzu
+export const SF17_URL = 'sf/stockfish-17.1-lite-single-03e3232.js';
 
 export const ENGINES = {
   builtin: {
@@ -150,6 +152,10 @@ class StockfishEngine {
     if (!this.ready) {
       this.ready = (async () => {
         // Skript stáhneme přes fetch, aby ho service worker uložil pro offline použití
+        if (this.modern) {
+          try { this.w = new Worker(SF17_URL); await this.handshake(30000); return; }
+          catch { this.w?.terminate(); this.listeners = []; this.v = 10; }   // starý prohlížeč – záloha
+        }
         const code = await (await fetch(SF_URL)).text();
         this.w = new Worker(URL.createObjectURL(new Blob([code], { type: 'application/javascript' })));
         this.w.onmessage = e => {
@@ -164,6 +170,16 @@ class StockfishEngine {
       this.ready.catch(() => { this.ready = null; });
     }
     return this.ready;
+  }
+  async handshake(ms) {
+    this.w.onmessage = e => { const line = typeof e.data === 'string' ? e.data : ''; for (const l of [...this.listeners]) l(line); };
+    this.w.onerror = () => {};
+    this.send('uci');
+    await Promise.race([this.waitFor(l => l === 'uciok'), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+    this.send('setoption name Hash value 32');
+    this.send('isready');
+    await this.waitFor(l => l === 'readyok');
+    this.v = 17;
   }
   send(cmd) { this.w.postMessage(cmd); }
   waitFor(pred) {
@@ -231,7 +247,10 @@ const instances = {};
 // 'analysis' = samostatný Stockfish pro rozbor, aby se nepletl se soupeřem
 export function getEngine(kind) {
   if (kind === 'bot') return BOT;
-  if (!instances[kind]) instances[kind] = kind === 'builtin' ? new BuiltinEngine() : new StockfishEngine();
+  if (!instances[kind]) {
+    instances[kind] = kind === 'builtin' ? new BuiltinEngine() : new StockfishEngine();
+    if (kind === 'analysis') instances[kind].modern = true;
+  }
   return instances[kind];
 }
 

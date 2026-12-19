@@ -83,3 +83,8 @@ export function errorText(e) {
   if (/failed to fetch|network/i.test(m)) return 'Nepodařilo se spojit se serverem.';
   return 'Něco se nepovedlo: ' + m;
 }
+
+// Bilance proti botům: { bot, w, l, d, stars }
+export const botRecords = () => q(client().from('bot_records').select('bot, w, l, d, stars'));
+export const saveBotRecords = rows => q(client().from('bot_records')
+  .upsert(rows.map(r => ({ bot: r.bot, w: r.w, l: r.l, d: r.d, stars: r.stars, updated_at: new Date().toISOString() })), { onConflict: 'user_id,bot' }));
