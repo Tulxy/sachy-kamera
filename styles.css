@@ -1140,3 +1140,14 @@ a, .card-head a { color: var(--accent); }
 #ccMsg { margin-top: 8px; }
 
 .rvp-perf { color: #d4d4d4; font-weight: 600; white-space: nowrap; }
+
+/* volná deska: editor pozice */
+.ed-pal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0 4px; }
+.ed-pal button { aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2) center / 80% no-repeat; cursor: pointer; }
+.ed-pal button.on { border-color: var(--accent); background-color: #2a2610; }
+.ed-pal .ed-erase { display: grid; place-items: center; grid-row: 1 / 3; grid-column: 7; aspect-ratio: auto; }
+.ed-pal .ed-erase svg { width: 20px; height: 20px; fill: none; stroke: #bdbdbd; stroke-width: 2; }
+.ed-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+#edFen { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+#editor .btn.big { width: 100%; margin-top: 12px; }
+#editor .ed-back { width: 100%; margin-top: 6px; }

@@ -127,6 +127,7 @@
           <button data-engine="human">Dva hráči</button>
           <button data-engine="online">Online</button>
         </div>
+        <button class="tri-link" id="freeLink" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg>Volná deska: zkoušej tahy a vlastní pozice <span>›</span></button>
         <button class="tri-link" data-tri="1" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/></svg>Šachy pro 3 hráče <span>›</span></button>
         <div id="botBox" hidden>
           <div class="bot-hero" id="botHero"></div>
@@ -220,11 +221,30 @@
         <div class="controls">
           <button class="ibtn" id="undo" title="Vrátit tah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Zpět</span></button>
           <button class="ibtn" id="flip" title="Otočit desku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg><span>Otočit</span></button>
+          <button class="ibtn" id="editBtn" title="Upravit pozici" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg><span>Pozice</span></button>
           <button class="ibtn" id="resign" title="Vzdát"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Vzdát</span></button>
           <button class="ibtn" id="drawBtn" title="Nabídnout remízu" hidden><b class="half">½</b><span>Remíza</span></button>
           <button class="ibtn" id="reviewBtn" title="Rozbor partie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-5 3 3 5-7"/></svg><span>Rozbor</span></button>
           <button class="ibtn" id="newBtn" title="Nová hra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nová</span></button>
         </div>
+      </div>
+
+      <!-- editor pozice (volná deska) -->
+      <div id="editor" hidden>
+        <div class="statusbox"><div>Editor pozice</div><div class="muted">Vyber figurku a klikej na pole. Klik na stejnou figurku ji z pole odebere.</div></div>
+        <div class="ed-pal" id="edPal"></div>
+        <h3>Na tahu</h3>
+        <div class="seg" id="edTurn"><button data-t="w">Bílý</button><button data-t="b">Černý</button></div>
+        <div class="ed-btns">
+          <button class="btn subtle" id="edStart" type="button">Výchozí pozice</button>
+          <button class="btn subtle" id="edClear" type="button">Prázdná deska</button>
+          <button class="btn subtle" id="edFlip" type="button">Otočit desku</button>
+        </div>
+        <h3>FEN</h3>
+        <div class="row join"><input id="edFen" autocomplete="off" spellcheck="false"><button class="btn" id="edFenLoad" type="button">Načíst</button></div>
+        <div id="edMsg" class="small"></div>
+        <button class="btn green big" id="edPlay" type="button">Hrát z této pozice</button>
+        <button class="btn subtle ed-back" id="edBack" type="button">Zpět</button>
       </div>
 
       <!-- rozbor partie -->

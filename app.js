@@ -342,7 +342,7 @@ function renderBars() {
     const av = $('av' + pos);
     av.innerHTML = me ? '' : net ? ICON.globe : G.engine === 'bot' ? botAvatar(lvl) : ICON.bot;
     av.style.backgroundImage = me ? `url(${pieceUrl(color, 'k')})` : '';
-    $('caps' + pos).innerHTML = capturedHTML(color);
+    $('caps' + pos).innerHTML = G.phase === 'edit' || G.startFen ? '' : capturedHTML(color);
   }
   renderClocks();
 }
@@ -360,6 +360,7 @@ function setPremove(from, to) {
 }
 boardEl.addEventListener('contextmenu', e => { if (G.premove || (G.selected && canPremove())) { e.preventDefault(); G.premove = null; G.selected = null; render(); } });
 boardEl.addEventListener('pointerdown', e => {
+  if (G.phase === 'edit') { if (e.button === 0) edClick(e); return; }
   const pre = canPremove();
   if (e.button !== 0 || (G.phase !== 'player' && !pre)) return;
   const sqEl = e.target.closest('.sq');
@@ -436,6 +437,8 @@ function setPhase(p) {
   $('liveRow').hidden = G.engine === 'online' || !inGame();
   $('optLive2').checked = cfg.live !== false;
   $('undo').hidden = G.engine === 'online';
+  $('resign').hidden = !!G.free;
+  $('editBtn').hidden = !(G.free && (inGame() || p === 'over'));
   $('drawBtn').hidden = !(G.engine === 'online' && inGame());
   if (G.engine !== 'online' || !inGame()) $('onlineBar').hidden = true;
   liveAnalysis();
@@ -444,6 +447,7 @@ function setPhase(p) {
 }
 function showLive(on) {
   $('review').hidden = true;
+  $('editor').hidden = true;
   $('setup').hidden = on;
   $('live').hidden = !on;
   placeVideo();
@@ -454,7 +458,7 @@ function startGame() {
   const c = cfg.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : cfg.color;
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
-    pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null,
+    pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null, free: false, startFen: null,
     coach: !!cfg.coach && isBotEngine(cfg.engine), helped: !!cfg.coach && isBotEngine(cfg.engine), undid: false, botTalk: -9,
   });
   G.reqId++;
@@ -480,6 +484,112 @@ function startGame() {
   if (G.engine === 'bot') setTimeout(() => botSay(ENGINES.bot.levels[G.level]?.hi), 300);
   if (c === 'w') { say('Nová hra. Hraješ bílými.'); toPlayer(); }
   else { say('Nová hra. Hraješ černými.'); engineTurn(); }
+}
+
+// ================================================================ volná deska a editor pozice
+// Hraješ za obě strany, bez hodin a bez ukládání do historie. Pozici si můžeš libovolně postavit.
+const START_FEN = new Chess().fen();
+const ED = { piece: 'wp', turn: 'w', prev: null };
+function startFree(fen = START_FEN, keepOrient = false) {
+  let c;
+  try { c = new Chess(fen); } catch { return false; }
+  Object.assign(G, {
+    chess: c, player: c.turn(), orient: keepOrient ? G.orient : 'w', engine: 'human', level: 0, mode: 'screen',
+    pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null,
+    coach: false, helped: false, undid: false, free: true, startFen: fen === START_FEN ? null : fen,
+  });
+  G.reqId++;
+  clearCandidates();
+  $('result').hidden = true;
+  CK.enabled = false; CK.running = null; renderClocks();
+  showLive(true);
+  buildBoard();
+  renderMoves();
+  if (!checkEnd()) { toPlayer(); setStatus(`Volná deska · na tahu ${c.turn() === 'w' ? 'bílý' : 'černý'}`, 'Táhni za obě strany. Tlačítko Pozice otevře editor.'); }
+  return true;
+}
+function initEditor() {
+  const P = ['k', 'q', 'r', 'b', 'n', 'p'];
+  $('edPal').innerHTML = ['w', 'b'].map(c => P.map(t => `<button type="button" data-p="${c}${t}" title="${c === 'w' ? 'Bílý' : 'Černý'} ${{ k: 'král', q: 'dáma', r: 'věž', b: 'střelec', n: 'jezdec', p: 'pěšec' }[t]}"
+      style="background-image:url(${pieceUrl(c, t)})"></button>`).join('')).join('')
+    + '<button type="button" data-p="x" class="ed-erase" title="Gumovat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+  $('edPal').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { ED.piece = b.dataset.p; edSync(); } };
+  $('edTurn').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { ED.turn = b.dataset.t; edSync(); } };
+  $('edStart').onclick = () => { G.chess = new Chess(); ED.turn = 'w'; edSync(true); };
+  $('edClear').onclick = () => { G.chess = new Chess(); G.chess.clear(); edSync(true); };
+  $('edFlip').onclick = () => { G.orient = opp(G.orient); buildBoard(); };
+  $('edFenLoad').onclick = () => {
+    try { G.chess = new Chess($('edFen').value.trim()); ED.turn = G.chess.turn(); edSync(true); $('edMsg').textContent = ''; }
+    catch { $('edMsg').textContent = 'Tohle není platný FEN.'; $('edMsg').className = 'small err'; }
+  };
+  $('edPlay').onclick = () => {
+    const err = edCheck(edFen());
+    if (err) { $('edMsg').textContent = err; $('edMsg').className = 'small err'; return; }
+    ED.prev = null;
+    startFree(edFen(), true);
+  };
+  $('edBack').onclick = () => {
+    const p = ED.prev;
+    ED.prev = null;
+    if (!p) { toSetup(); return; }
+    Object.assign(G, { chess: p.chess, lastMove: p.lastMove, startFen: p.startFen, free: true });
+    showLive(true); buildBoard(); renderMoves();
+    if (!checkEnd()) toPlayer();
+  };
+}
+function openEditor(fromGame) {
+  G.reqId++;
+  ED.prev = fromGame ? { chess: G.chess, lastMove: G.lastMove, startFen: G.startFen } : null;
+  const fen = G.chess.fen();
+  G.chess = new Chess(fen);
+  ED.turn = G.chess.turn();
+  Object.assign(G, { lastMove: null, selected: null, premove: null, arrows: [], pending: null, mark: null });
+  $('result').hidden = true;
+  setPhase('edit');
+  $('setup').hidden = true; $('live').hidden = true; $('review').hidden = true; $('editor').hidden = false;
+  $('edMsg').textContent = '';
+  setStatus('Editor pozice');
+  buildBoard();
+  edSync();
+}
+// FEN z rozestavění na desce: strana na tahu z editoru, rošády podle toho, jestli král a věže stojí na výchozích polích
+function edFen() {
+  const g = G.chess, at = (sq, c, t) => { const p = g.get(sq); return p && p.color === c && p.type === t; };
+  let cs = (at('e1', 'w', 'k') ? (at('h1', 'w', 'r') ? 'K' : '') + (at('a1', 'w', 'r') ? 'Q' : '') : '')
+    + (at('e8', 'b', 'k') ? (at('h8', 'b', 'r') ? 'k' : '') + (at('a8', 'b', 'r') ? 'q' : '') : '');
+  return `${g.fen().split(' ')[0]} ${ED.turn} ${cs || '-'} - 0 1`;
+}
+function edCheck(fen) {
+  const board = fen.split(' ')[0], cnt = ch => board.split(ch).length - 1;
+  if (cnt('K') !== 1 || cnt('k') !== 1) return 'Na desce musí být právě jeden bílý a jeden černý král.';
+  const rows = board.split('/');
+  if (/p/i.test(rows[0] + rows[7])) return 'Pěšec nemůže stát na první ani poslední řadě.';
+  try {
+    new Chess(fen);
+    const other = fen.replace(/ [wb] /, ` ${ED.turn === 'w' ? 'b' : 'w'} `);
+    if (new Chess(other).inCheck()) return `${ED.turn === 'w' ? 'Černý' : 'Bílý'} je v šachu, i když není na tahu. Taková pozice nemůže nastat.`;
+  } catch { return 'Tahle pozice není platná.'; }
+  return '';
+}
+function edSync(rebuild) {
+  document.querySelectorAll('#edPal [data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === ED.piece));
+  document.querySelectorAll('#edTurn [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === ED.turn));
+  $('edFen').value = edFen();
+  if (rebuild) render();
+}
+function edClick(e) {
+  const sqEl = e.target.closest('.sq');
+  if (!sqEl) return;
+  const sq = sqEl.dataset.sq, g = G.chess, cur = g.get(sq);
+  if (ED.piece === 'x' || (cur && cur.color + cur.type === ED.piece)) g.remove(sq);
+  else {
+    const [color, type] = ED.piece;
+    if (type === 'k') for (const row of g.board()) for (const p of row) if (p && p.type === 'k' && p.color === color) g.remove(p.square);
+    if (cur) g.remove(sq);
+    g.put({ type, color }, sq);
+  }
+  render();
+  edSync();
 }
 
 function toPlayer() {
@@ -736,9 +846,10 @@ function drawMoveList() {
     return r && !['excellent', 'good'].includes(r.cls) ? `<span class="cls ${r.cls}">${CLS[r.cls][0]}</span>` : '';
   };
   let html = '';
-  for (let i = 0; i < h.length; i += 2) {
+  const off = G.startFen?.split(' ')[1] === 'b' ? 1 : 0;   // vlastní pozice, kde začíná černý
+  for (let i = -off; i < h.length; i += 2) {
     const cur = j => (j === h.length - 1 ? ' class="cur"' : '');
-    html += `<div class="mrow"><div class="n">${i / 2 + 1}.</div><span${cur(i)}>${czSan(h[i])}${badge(i)}</span><span${cur(i + 1)}>${h[i + 1] ? czSan(h[i + 1]) + badge(i + 1) : ''}</span></div>`;
+    html += `<div class="mrow"><div class="n">${(i + off) / 2 + 1}.</div><span${cur(i)}>${i >= 0 ? czSan(h[i]) + badge(i) : '…'}</span><span${cur(i + 1)}>${h[i + 1] ? czSan(h[i + 1]) + badge(i + 1) : ''}</span></div>`;
   }
   el.innerHTML = html;
   el.scrollTop = el.scrollHeight;
@@ -755,6 +866,7 @@ function toSetup() {
   G.arrows = [];
   clockStop(false);
   G.pending = null;
+  G.free = false; G.startFen = null;
   setPhase('setup');
   $('result').hidden = true;
   showLive(false);
@@ -1045,7 +1157,7 @@ function liveAnalysis() {
   $('liveBox').hidden = !on;
   showEvalBar(G.phase === 'review' || on);
   if (!on) { G.mark = null; renderCoach(); return; }
-  const c = new Chess(), fens = [c.fen()], moves = [];
+  const c = new Chess(G.startFen || undefined), fens = [c.fen()], moves = [];
   for (const m of G.chess.history({ verbose: true })) { moves.push(c.move(m.san)); fens.push(c.fen()); }
   Object.assign(LA, { fens, moves, evals: fens.map(f => evalCache.get(f) || null) });
   renderLive();
@@ -1165,7 +1277,7 @@ function startReview() {
   clockStop(false);
   G.pending = null; G.selected = null;
   clearCandidates();
-  const c = new Chess();
+  const c = new Chess(G.startFen || undefined);
   RV.fens = [c.fen()]; RV.moves = [];
   for (const m of RV.game.history({ verbose: true })) { RV.moves.push(c.move(m.san)); RV.fens.push(c.fen()); }
   RV.evals = RV.fens.map(f => cachedEval(f, cfg.rvDepth));
@@ -1341,7 +1453,8 @@ function renderReviewMoves() {
     const badge = r && !['excellent', 'good'].includes(r.cls) ? `<span class="cls ${r.cls}">${CLS[r.cls][0]}</span>` : '';
     return `<span class="mv${RV.idx === j + 1 ? ' cur' : ''}" data-ply="${j + 1}">${czSan(RV.moves[j].san)}${badge}</span>`;
   };
-  for (let i = 0; i < RV.moves.length; i += 2) html += `<div class="mrow"><div class="n">${i / 2 + 1}.</div>${cell(i)}${cell(i + 1)}</div>`;
+  const off = RV.fens[0].split(' ')[1] === 'b' ? 1 : 0;   // vlastní pozice, kde začíná černý
+  for (let i = -off; i < RV.moves.length; i += 2) html += `<div class="mrow"><div class="n">${(i + off) / 2 + 1}.</div>${i >= 0 ? cell(i) : '<span class="mv">…</span>'}${cell(i + 1)}</div>`;
   const el = $('rvMoves');
   el.innerHTML = html;
   const cur = el.querySelector('.cur');
@@ -1467,7 +1580,7 @@ function recordGame(title, sub) {
   G.saved = null;
   $('resultSaved').textContent = '';
   const u = account.currentUser(), g = G.chess;
-  if (!u || g.history().length < 2) return;
+  if (!u || G.free || g.history().length < 2) return;
   const human = G.engine === 'human';
   const whiteWon = title === 'Bílý vyhrál' || (title === 'Výhra!' && G.player === 'w') || (title === 'Prohra' && G.player === 'b');
   const result = title === 'Remíza' ? '1/2-1/2' : whiteWon ? '1-0' : '0-1';
@@ -1627,7 +1740,7 @@ function openGameForReview(c, r) {
   Object.assign(G, {
     chess: c, engine: r.opponent === 'chesscom' ? 'online' : r.opponent, coach: false, level: r.level ?? 0, player: r.color || 'w', orient: r.color || 'w',
     pending: null, selected: null, arrows: [], lastMove: hist[hist.length - 1] || null,
-    saved: Promise.resolve(r.id && r.accuracy_w == null ? r.id : null), oppName: r.opponent_name || '',
+    saved: Promise.resolve(r.id && r.accuracy_w == null ? r.id : null), oppName: r.opponent_name || '', free: false, startFen: null,
   });
   G.reqId++;
   CK.enabled = false; CK.running = null; renderClocks();
@@ -1821,7 +1934,7 @@ function startOnline(g) {
   Object.assign(G, {
     chess: c, player: me, orient: me, engine: 'online', level: 0, mode: cfg.mode, coach: false,
     pending: null, lastMove: c.history({ verbose: true }).at(-1) || null, selected: null, arrows: [], saved: null,
-    oppName: (me === 'w' ? g.black_name : g.white_name) || 'Soupeř',
+    oppName: (me === 'w' ? g.black_name : g.white_name) || 'Soupeř', free: false, startFen: null,
   });
   G.reqId++;
   clearCandidates();
@@ -3766,6 +3879,9 @@ $('resign').onclick = () => {
   } else endGame('Prohra', 'Partie vzdána');
 };
 $('newBtn').onclick = toSetup;
+$('freeLink').onclick = () => startFree();
+$('editBtn').onclick = () => openEditor(true);
+initEditor();
 $('resultNew').onclick = toSetup;
 $('resultClose').onclick = () => { $('result').hidden = true; };
 
