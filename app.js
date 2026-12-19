@@ -253,8 +253,9 @@ function render() {
   }
   for (const sq in sqEls) {
     const el = sqEls[sq];
-    el.classList.remove('hl', 'pend', 'sel', 'dot', 'ring', 'check');
+    el.classList.remove('hl', 'pend', 'sel', 'dot', 'ring', 'check', 'pre');
     if (G.lastMove && (sq === G.lastMove.from || sq === G.lastMove.to)) el.classList.add('hl');
+    if (G.premove && (sq === G.premove.from || sq === G.premove.to)) el.classList.add('pre');
     if (G.pending && (sq === G.pending.from || sq === G.pending.to)) el.classList.add('pend');
     if (sq === G.selected) el.classList.add('sel');
     if (targets.has(sq)) el.classList.add(targets.get(sq) ? 'ring' : 'dot');
@@ -348,14 +349,28 @@ function renderBars() {
 
 // ---------------------------------------------------------------- tahání myší / dotykem
 let drag = null;
+// Předtah: během soupeřova tahu si naplánuješ svůj tah, zahraje se hned, jak soupeř táhne (pokud je pořád možný).
+// Jen na obrazovce a proti počítači nebo online soupeři. Zrušení: pravé tlačítko nebo klepnutí jinam.
+const canPremove = () => G.phase === 'thinking' && G.mode === 'screen' && G.engine !== 'human' && G.chess.turn() !== G.player;
+function setPremove(from, to) {
+  const p = G.chess.get(from);
+  G.premove = p && p.color === G.player && from !== to ? { from, to } : null;
+  G.selected = null;
+  render();
+}
+boardEl.addEventListener('contextmenu', e => { if (G.premove || (G.selected && canPremove())) { e.preventDefault(); G.premove = null; G.selected = null; render(); } });
 boardEl.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || G.phase !== 'player') return;
+  const pre = canPremove();
+  if (e.button !== 0 || (G.phase !== 'player' && !pre)) return;
   const sqEl = e.target.closest('.sq');
   if (!sqEl) return;
   const sq = sqEl.dataset.sq;
-  if (G.selected && G.selected !== sq && tryMove(G.selected, sq)) return;
+  if (pre) {
+    if (G.selected && G.selected !== sq && G.chess.get(sq)?.color !== G.player) { setPremove(G.selected, sq); return; }
+  } else if (G.selected && G.selected !== sq && tryMove(G.selected, sq)) return;
   const p = G.chess.get(sq);
-  if (!p || p.color !== G.chess.turn()) { G.selected = null; render(); return; }
+  if (!p || p.color !== (pre ? G.player : G.chess.turn())) { G.selected = null; if (pre) G.premove = null; render(); return; }
+  if (pre) G.premove = null;
   const wasSelected = G.selected === sq;
   G.selected = sq;
   render();
@@ -387,6 +402,7 @@ boardEl.addEventListener('pointerup', e => {
   d.ghost.remove();
   d.pe.classList.remove('ghost-src');
   const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+  if (t && t.dataset.sq !== d.from && canPremove()) { setPremove(d.from, t.dataset.sq); return; }
   if (t && t.dataset.sq !== d.from) { G.noAnim = true; if (!tryMove(d.from, t.dataset.sq)) { G.noAnim = false; G.selected = null; render(); } return; }
   if (!d.moved && d.wasSelected) { G.selected = null; render(); }
 });
@@ -410,6 +426,7 @@ function setStatus(main, sub = '', warn = false) {
 }
 function setPhase(p) {
   G.phase = p;
+  if (p !== 'thinking' && p !== 'player') G.premove = null;
   const b = $('confirm');
   b.hidden = !(G.mode === 'physical' && (p === 'player' || p === 'execute'));
   b.innerHTML = p === 'execute' ? `Tah ${G.engine === 'online' ? 'soupeře' : 'počítače'} proveden <kbd>mezerník</kbd>`
@@ -437,7 +454,7 @@ function startGame() {
   const c = cfg.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : cfg.color;
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
-    pending: null, lastMove: null, selected: null, arrows: [], saved: null,
+    pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null,
     coach: !!cfg.coach && isBotEngine(cfg.engine), helped: !!cfg.coach && isBotEngine(cfg.engine), undid: false, botTalk: -9,
   });
   G.reqId++;
@@ -467,6 +484,14 @@ function startGame() {
 
 function toPlayer() {
   setPhase('player');
+  const pm = G.premove;
+  G.premove = null;
+  if (pm) {
+    if (G.selected === pm.from) G.selected = null;
+    const m = G.chess.moves({ square: pm.from, verbose: true }).find(x => x.to === pm.to && (!x.promotion || x.promotion === 'q'));
+    if (m) { setTimeout(() => { if (G.phase === 'player' && G.chess.get(m.from)?.color === G.player) { G.noAnim = true; tryMove(m.from, m.to) || render(); } }, 60); }
+    else render();
+  }
   const turn = G.chess.turn();
   clockStart(turn);
   const who = G.engine === 'human' ? `Na tahu: ${turn === 'w' ? 'bílý' : 'černý'}` : 'Jsi na tahu';
@@ -1048,9 +1073,9 @@ function renderLive() {
     if (r) {
       G.mark = { fen: LA.fens[n], sq: m.to, cls: r.cls };
       const prev = LA.evals[n - 1], played = m.from + m.to + (m.promotion || '');
-      const better = prev.best && played !== prev.best && !['best', 'brilliant', 'great'].includes(r.cls) ? uciToSan(LA.fens[n - 1], prev.best) : null;
+      const better = prev.best && played !== prev.best && !['best', 'brilliant', 'great', 'book'].includes(r.cls) ? uciToSan(LA.fens[n - 1], prev.best) : null;
       html += `<div class="live-move cls-${r.cls}"><span class="cls ${r.cls}">${CLS[r.cls][0]}</span><div><b>${who}: ${czSan(m.san)}</b> – ${CLS[r.cls][1].toLowerCase()}`
-        + (CLS_INFO[r.cls] ? `<br><span class="muted">${CLS_INFO[r.cls]}${r.cls === 'tricky' ? '.' : ''}</span>` : '')
+        + (CLS_INFO[r.cls] ? `<br><span class="muted">${CLS_INFO[r.cls]}${r.opening ? ` – ${esc(r.opening)}` : ''}${r.cls === 'tricky' ? '.' : ''}</span>` : '')
         + (better ? `<br><span class="muted">Lepší bylo <b>${czSan(better.san)}</b></span>` : '') + '</div></div>';
     } else html += `<div class="live-move"><span class="spinner sm"></span><div><b>${who}: ${czSan(m.san)}</b> – hodnotím…</div></div>`;
   }
@@ -1073,6 +1098,7 @@ function placeMark() {
 
 const CLS = {
   brilliant: ['!!', 'Brilantní tah'], great: ['!', 'Skvělý tah'], tricky: ['⚡', 'Záludný tah'],
+  book: ['<svg viewBox="0 0 16 16" class="ico-book"><path d="M2 3.2C4 2.4 6 2.6 7.4 3.6V13c-1.4-1-3.4-1.2-5.4-.4zM14 3.2c-2-.8-4-.6-5.4.4V13c1.4-1 3.4-1.2 5.4-.4z"/></svg>', 'Učebnicový tah'],
   best: ['★', 'Nejlepší tah'], excellent: ['+', 'Výborný tah'], good: ['✓', 'Dobrý tah'],
   inaccuracy: ['?!', 'Nepřesnost'], mistake: ['?', 'Chyba'], blunder: ['??', 'Hrubá chyba'],
 };
@@ -1080,6 +1106,7 @@ const CLS_INFO = {
   brilliant: 'Oběť figurky, která vychází – nejlepší tah v pozici.',
   great: 'Jediný dobrý tah v pozici, ostatní tahy výrazně zhoršují stav.',
   tricky: 'Nastražená past: soupeř má jen jednu dobrou odpověď',
+  book: 'Tah z teorie zahájení',
 };
 const SVAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 // Šance na výhru (0–100) z pohledu hráče c
@@ -1124,8 +1151,10 @@ function classify(i, S = RV) {
     const replies = new Chess(S.fens[i]).moves().length;
     if (oBest >= 30 && oBest - oSecond >= 20 && b.best.slice(2, 4) !== m.to && replies > 2) cls = 'tricky';
   }
+  const opening = i <= 30 ? bookName(S.fens[i]) : null;
+  if (opening != null) cls = 'book';
   const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
-  return { cls, acc };
+  return { cls, acc, opening };
 }
 
 function startReview() {
@@ -1212,6 +1241,25 @@ function gameAccuracy(S = RV) {
     out[c] = k ? +(((swa / sw) + (k / inv)) / 2).toFixed(1) : null;
   }
   return out;
+}
+// Anticheat (admin): rozbor tahů online partie. Pro každý půltah vrátí přesnost, jestli šlo o nejlepší tah,
+// kolik bylo možností, jestli to bylo vzetí zpět a o kolik byl nejlepší tah lepší než druhý (jak jasný tah to byl).
+async function acAnalyze(ucis, onStep) {
+  const g = new Chess(), S = { fens: [g.fen()], moves: [], evals: [] };
+  for (const u of ucis) {
+    let m = null;
+    try { m = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined }); } catch { m = null; }
+    if (!m) break;
+    S.moves.push(m); S.fens.push(g.fen());
+  }
+  for (let i = 0; i < S.fens.length; i++) { S.evals[i] = await evalFen(S.fens[i], 'fast'); onStep?.(i + 1, S.fens.length); }
+  const plies = S.moves.map((m, k) => {
+    const a = S.evals[k], c = m.color, r = classify(k + 1, S), prev = S.moves[k - 1];
+    return { c, best: m.from + m.to + (m.promotion || '') === a.best, acc: r.acc, cls: r.cls,
+      choices: new Chess(S.fens[k]).moves().length, gap: a.second ? pctFor(a, c) - pctFor(a.second, c) : 100,
+      recapture: !!(m.captured && prev?.captured && prev.to === m.to), book: r.cls === 'book' };
+  });
+  return { acc: gameAccuracy(S), plies };
 }
 // fáze: zahájení (prvních 10 tahů), koncovka (málo figur), jinak střední hra
 function phaseOf(fen, ply) {
@@ -1314,6 +1362,7 @@ function rvGo(i) {
             info += `: ${czSan(new Chess(RV.fens[k]).move(mv).san)}`;
           } catch { /* nic */ }
         }
+        if (r.opening) info += ` – ${esc(r.opening)}`;
         html += `<br><span class="muted">${info}${r.cls === 'tricky' ? '.' : ''}</span>`;
       }
       if (notBest) {
@@ -2500,6 +2549,7 @@ function coachSay(i, cls) {
     case 'brilliant': return pick([`Brilantní! ${san} je oběť, kterou by našel málokdo.`, `Páni, ${san}!! Odvážná a správná oběť.`]);
     case 'great': return `Skvělé! ${san} byl jediný tah, který držel pozici.`;
     case 'tricky': return `Záludné! ${san} nastražil past – uvidíme, jestli na ni soupeř skočí.`;
+    case 'book': return `${san} – učebnicový tah ze zahájení.`;
     case 'best': return pick([`Výborně, ${san} je nejlepší tah.`, `Přesně tak! ${san} bych zahrál taky.`, `${san} – nejlepší tah, jen tak dál.`]);
     case 'excellent': return pick([`Výborný tah ${san}.`, `${san} je velmi dobrý tah.`]) + (best ? ` O chlup lepší bylo ${bestTxt}.` : '');
     case 'good': return `${san} je v pořádku.` + (best ? ` Silnější bylo ${bestTxt}.` : '');
@@ -3235,6 +3285,55 @@ const OPENINGS = [
   { id: 'slav', name: 'Slovanská obrana', eco: 'D17', side: 'b', moves: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O', idea: 'Pěšec c6 podpírá d5 a černý střelec se dostane ven na f5.' },
   { id: 'nimzo', name: 'Nimcovičova indická', eco: 'E54', side: 'b', moves: 'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6', idea: 'Vazba jezdce c3 brání bílému v tahu e4. Černý ochotně vymění střelce za jezdce.' },
 ];
+// Učebnicové tahy: pozice z hlavních variant zahájení. [název, od kterého půltahu název platí, tahy]
+const BOOK_LINES = [
+  ['Hra královským pěšcem', 1, 'e4'], ['Hra dámským pěšcem', 1, 'd4'], ['Rétiho hra', 1, 'Nf3 d5 c4 e6 g3 Nf6 Bg2 Be7 O-O O-O'],
+  ['Birdova hra', 1, 'f4 d5 Nf3 Nf6 e3 g6 Be2 Bg7 O-O O-O'],
+  ['Otevřená hra', 2, 'e4 e5'], ['Sicilská obrana', 2, 'e4 c5'], ['Indická obrana', 2, 'd4 Nf6'], ['Uzavřená hra', 2, 'd4 d5'],
+  ['Pircova obrana', 2, 'e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O'], ['Moderní obrana', 2, 'e4 g6 d4 Bg7 Nc3 d6'],
+  ['Alechinova obrana', 2, 'e4 Nf6 e5 Nd5 d4 d6 Nf3 Bg4 Be2 e6 O-O Be7'], ['Holandská obrana', 2, 'd4 f5 g3 Nf6 Bg2 e6 Nf3 Be7 O-O O-O c4 d6'],
+  ['Vídeňská hra', 3, 'e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7'], ['Hra dvou jezdců', 3, 'e4 e5 Nf3 Nc6'],
+  ['Philidorova obrana', 4, 'e4 e5 Nf3 d6 d4 Nf6 Nc3 Nbd7 Bc4 Be7 O-O O-O'],
+  ['Sicilská – Alapinova varianta', 3, 'e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6 cxd4 d6'],
+  ['Sicilská – uzavřená', 3, 'e4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 d3 d6'],
+  ['Sicilská – Rossolimova varianta', 5, 'e4 c5 Nf3 Nc6 Bb5 g6 O-O Bg7 Re1 e5'],
+  ['Sicilská – Svešnikovova varianta', 10, 'e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5'],
+  ['Sicilská – Taimanovova varianta', 6, 'e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7 Be3 a6'],
+  ['Italská hra – Giuoco pianissimo', 9, 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O'],
+  ['Evansův gambit', 7, 'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O'],
+  ['Španělská – Berlínská obrana', 6, 'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8'],
+  ['Francouzská – postupová varianta', 5, 'e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 a3'],
+  ['Francouzská – Tarraschova varianta', 5, 'e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5 c3 Nc6'],
+  ['Caro-Kann – postupová varianta', 5, 'e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5'],
+  ['Skandinávská obrana', 6, 'e4 d5 exd5 Qxd5 Nc3 Qd6 d4 Nf6 Nf3 a6'],
+  ['Přijatý dámský gambit', 4, 'd4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O a6'],
+  ['Slovanská – výměnná varianta', 5, 'd4 d5 c4 c6 cxd5 cxd5 Nc3 Nf6 Bf4 Nc6 e3'],
+  ['Katalánská hra', 5, 'd4 Nf6 c4 e6 g3 d5 Bg2 Be7 Nf3 O-O O-O dxc4'],
+  ['Dámská indická obrana', 6, 'd4 Nf6 c4 e6 Nf3 b6 g3 Ba6 b3 Bb4+ Bd2 Be7'],
+  ['Grünfeldova indická obrana', 6, 'd4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Nf3 c5'],
+  ['Moderní Benoni', 4, 'd4 Nf6 c4 c5 d5 e6 Nc3 exd5 cxd5 d6 e4 g6'],
+];
+const BOOK_FROM = { italian: 5, ruy: 5, scotch: 5, london: 3, qgd: 3, english: 1, kingsgambit: 3, najdorf: 10, dragon: 10,
+  french: 2, caro: 2, scandi: 2, petroff: 4, twoknights: 6, kid: 4, slav: 4, nimzo: 6 };
+let BOOK = null;
+const bookKey = f => f.split(' ').slice(0, 3).join(' ');
+// název zahájení pro pozici z učebnice ('' = učebnicová pozice bez vlastního názvu), null = mimo učebnici
+function bookName(fen) {
+  if (!BOOK) {
+    BOOK = new Map();
+    const lines = [...BOOK_LINES, ...OPENINGS.map(o => [o.name, BOOK_FROM[o.id] || 1, o.moves])];
+    for (const [name, from, moves] of lines) {
+      const g = new Chess();
+      for (const [i, san] of moves.split(' ').entries()) {
+        try { g.move(san); } catch { console.warn('Kniha zahájení: neplatný tah', name, san); break; }
+        const k = bookKey(g.fen()), cur = BOOK.get(k), ok = i + 1 >= from;
+        if (!cur) BOOK.set(k, ok ? { name, from } : { name: '', from: 0 });
+        else if (ok && from > cur.from) BOOK.set(k, { name, from });
+      }
+    }
+  }
+  return BOOK.get(bookKey(fen))?.name ?? null;
+}
 const OP = { cur: null, line: [], ply: 0, errors: 0, misses: 0, tok: 0, mode: localStorage.getItem('sachy.opMode') || 'learn',
   prog: JSON.parse(localStorage.getItem('sachy.open') || '{}') };
 const opMastered = id => (OP.prog[id]?.clean || 0) >= 3;
@@ -3617,7 +3716,7 @@ initTri({
   myId: () => account.currentUser()?.id || null,
   myName: () => PL.me?.username || (account.currentUser() && account.displayName(account.currentUser())) || '',
 });
-initAdmin({ esc, go, tcLabel, signedDelta, avatarInner, myId: () => account.currentUser()?.id || null });
+initAdmin({ esc, go, tcLabel, signedDelta, avatarInner, acAnalyze, myId: () => account.currentUser()?.id || null });
 buildChallengeDialog();
 buildAccount();
 setPhase('setup');

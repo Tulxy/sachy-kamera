@@ -1299,3 +1299,143 @@ begin
 end $$;
 revoke all on function public.admin_live() from public, anon;
 grant execute on function public.admin_live() to authenticated;
+
+-- ================================================================ anticheat
+-- Server měří, jak dlouho hráč přemýšlel nad každým tahem (od předchozího tahu do jeho tahu).
+-- Klient čas nijak neposílá, takže ho nejde podvrhnout. Rozbor tahů dělá admin ve své aplikaci
+-- (Stockfish v prohlížeči) a výsledky ukládá přes admin_ac_save. Spustitelné opakovaně.
+alter table public.online_games add column if not exists move_ms integer[] not null default '{}';
+
+create or replace function public.online_move(p_id uuid, p_ply int, p_uci text, p_result text default null, p_reason text default null)
+returns public.online_games language plpgsql security definer set search_path = public as $$
+declare g public.online_games; me text; turn text; left_ms int; think int;
+begin
+  select * into g from online_games where id = p_id for update;
+  if not found then raise exception 'not_found'; end if;
+  me := online_my_color(g);
+  if me is null then raise exception 'not_player'; end if;
+  if g.status <> 'active' then raise exception 'not_active'; end if;
+  if p_ply <> cardinality(g.moves) then raise exception 'out_of_sync'; end if;
+  turn := case when p_ply % 2 = 0 then 'w' else 'b' end;
+  if turn <> me then raise exception 'not_your_turn'; end if;
+  if p_uci !~ '^[a-h][1-8][a-h][1-8][qrbn]?$' then raise exception 'bad_move'; end if;
+  if p_result is not null and p_result not in ('1-0', '0-1', '1/2-1/2') then raise exception 'bad_result'; end if;
+  think := least(2000000000, greatest(0, (extract(epoch from (now() - coalesce(g.last_move_at, g.updated_at))) * 1000)))::int;
+  -- čas: hodiny běží od druhého tahu každé strany
+  if g.base_ms is not null and p_ply >= 2 then
+    left_ms := (case when me = 'w' then g.clock_w else g.clock_b end)
+               - (extract(epoch from (now() - g.last_move_at)) * 1000)::int;
+    if left_ms <= 0 then
+      update online_games set status = 'finished', result = case when me = 'w' then '0-1' else '1-0' end,
+        reason = 'Došel čas', updated_at = now(),
+        clock_w = case when me = 'w' then 0 else clock_w end, clock_b = case when me = 'b' then 0 else clock_b end
+      where id = p_id returning * into g;
+      return g;
+    end if;
+    left_ms := left_ms + g.inc_ms;
+  else
+    left_ms := case when me = 'w' then g.clock_w else g.clock_b end;
+  end if;
+  update online_games set
+    moves = moves || p_uci, move_ms = move_ms || think, last_move_at = now(), updated_at = now(), draw_offer = null,
+    clock_w = case when me = 'w' then left_ms else clock_w end,
+    clock_b = case when me = 'b' then left_ms else clock_b end,
+    status = case when p_result is null then 'active' else 'finished' end,
+    result = p_result, reason = left(p_reason, 100)
+  where id = p_id returning * into g;
+  return g;
+end $$;
+revoke all on function public.online_move(uuid, int, text, text, text) from public, anon;
+grant execute on function public.online_move(uuid, int, text, text, text) to authenticated;
+
+-- výsledek kontroly jedné strany jedné partie (vidí a zapisuje jen admin přes funkce níže)
+create table if not exists public.anticheat (
+  game_id    uuid not null references public.online_games (id) on delete cascade,
+  color      text not null check (color in ('w', 'b')),
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  played_at  timestamptz,
+  rating     integer,
+  accuracy   real check (accuracy between 0 and 100),
+  score      smallint not null check (score between 0 and 100),
+  data       jsonb not null default '{}' check (pg_column_size(data) <= 20000),
+  created_at timestamptz not null default now(),
+  primary key (game_id, color)
+);
+create index if not exists anticheat_user on public.anticheat (user_id, played_at);
+alter table public.anticheat enable row level security;
+revoke all on public.anticheat from anon, authenticated;
+
+-- dohrané online partie (aspoň 15 tahů každé strany), u kterých chybí kontrola některé strany
+create or replace function public.admin_ac_pending(p_days int default 60)
+returns table (id uuid, code text, played_at timestamptz, time_control text, base_ms integer, inc_ms integer, rated boolean,
+  result text, moves text[], move_ms integer[], white uuid, black uuid, white_name text, black_name text,
+  white_rating integer, black_rating integer, done_w boolean, done_b boolean)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return query
+  select o.id, o.code, o.updated_at, o.time_control, o.base_ms, o.inc_ms, o.rated, o.result, o.moves, o.move_ms,
+    o.white, o.black, o.white_name, o.black_name, o.white_rating, o.black_rating,
+    exists (select 1 from anticheat a where a.game_id = o.id and a.color = 'w'),
+    exists (select 1 from anticheat a where a.game_id = o.id and a.color = 'b')
+  from online_games o
+  where o.status = 'finished' and cardinality(o.moves) >= 30 and o.updated_at > now() - make_interval(days => least(greatest(p_days, 1), 365))
+    and ((o.white is not null and not exists (select 1 from anticheat a where a.game_id = o.id and a.color = 'w'))
+      or (o.black is not null and not exists (select 1 from anticheat a where a.game_id = o.id and a.color = 'b')))
+  order by o.updated_at asc limit 100;
+end $$;
+revoke all on function public.admin_ac_pending(int) from public, anon;
+grant execute on function public.admin_ac_pending(int) to authenticated;
+
+create or replace function public.admin_ac_save(p_game uuid, p_color text, p_score int, p_accuracy real, p_data jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare g public.online_games; uid uuid;
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  select * into g from online_games where id = p_game;
+  if not found then raise exception 'not_found'; end if;
+  uid := case p_color when 'w' then g.white when 'b' then g.black end;
+  if uid is null then raise exception 'no_player'; end if;
+  insert into anticheat (game_id, color, user_id, played_at, rating, accuracy, score, data)
+  values (p_game, p_color, uid, g.updated_at, case p_color when 'w' then g.white_rating else g.black_rating end,
+          p_accuracy, least(100, greatest(0, p_score)), coalesce(p_data, '{}'))
+  on conflict (game_id, color) do update set accuracy = excluded.accuracy, score = excluded.score, data = excluded.data, created_at = now();
+end $$;
+revoke all on function public.admin_ac_save(uuid, text, int, real, jsonb) from public, anon;
+grant execute on function public.admin_ac_save(uuid, text, int, real, jsonb) to authenticated;
+
+-- přehled hráčů: průměrné a nejvyšší podezření, přesnost a změna ratingu za 30 dní
+create or replace function public.admin_ac_players()
+returns table (id uuid, username text, avatar text, rating integer, games bigint, avg_score real, max_score smallint,
+  flagged bigint, avg_accuracy real, rating_30d integer, last_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return query
+  select a.user_id, p.username, p.avatar, p.rating, count(*), avg(a.score)::real, max(a.score), count(*) filter (where a.score >= 50),
+    avg(a.accuracy)::real,
+    p.rating - coalesce((select h.rating from rating_history h where h.user_id = a.user_id and h.mode = 'overall'
+                          and h.created_at <= now() - interval '30 days' order by h.created_at desc limit 1), 400),
+    max(a.played_at)
+  from anticheat a left join profiles p on p.id = a.user_id
+  group by a.user_id, p.username, p.avatar, p.rating
+  order by max(a.score) desc, avg(a.score) desc limit 500;
+end $$;
+revoke all on function public.admin_ac_players() from public, anon;
+grant execute on function public.admin_ac_players() to authenticated;
+
+-- všechny kontroly jednoho hráče (od nejstarší, kvůli porovnání s jeho historií)
+create or replace function public.admin_ac_user(p_user uuid)
+returns table (game_id uuid, code text, color text, played_at timestamptz, time_control text, rated boolean, result text,
+  opponent text, rating integer, accuracy real, score smallint, data jsonb)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return query
+  select a.game_id, o.code, a.color, a.played_at, o.time_control, o.rated, o.result,
+    case a.color when 'w' then o.black_name else o.white_name end, a.rating, a.accuracy, a.score, a.data
+  from anticheat a join online_games o on o.id = a.game_id
+  where a.user_id = p_user order by a.played_at asc limit 300;
+end $$;
+revoke all on function public.admin_ac_user(uuid) from public, anon;
+grant execute on function public.admin_ac_user(uuid) to authenticated;

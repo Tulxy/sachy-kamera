@@ -574,12 +574,16 @@
       <div class="card-head"><h2>Posledních 30 dní</h2><span class="adm-legend"><i class="u"></i>registrace <i class="g"></i>partie</span></div>
       <div id="admChart" class="adm-chart"></div>
     </div>
-    <div class="seg adm-tabs" id="admTabs"><button data-at="users" class="on">Uživatelé</button><button data-at="live">Živé hry</button></div>
+    <div class="seg adm-tabs" id="admTabs"><button data-at="users" class="on">Uživatelé</button><button data-at="live">Živé hry</button><button data-at="ac">Anticheat</button></div>
     <div class="card adm-card" data-ap="users">
       <input id="admSearch" class="adm-search" placeholder="Hledat podle e-mailu nebo jména" autocomplete="off" spellcheck="false">
       <div class="adm-table-wrap"><table class="adm-table" id="admUsers"></table></div>
     </div>
     <div class="card adm-card" data-ap="live" hidden><div class="adm-table-wrap"><table class="adm-table" id="admLive"></table></div></div>
+    <div class="card adm-card" data-ap="ac" hidden>
+      <div class="ac-bar"><button class="btn" id="acRun" type="button">Zkontrolovat nové partie</button><span id="acStatus" class="muted small">Projde dohrané online partie ze 60 dní, které ještě nikdo nekontroloval. Počítá Stockfish v tomhle prohlížeči, nech stránku otevřenou.</span></div>
+      <div class="adm-table-wrap"><table class="adm-table" id="admAc"></table></div>
+    </div>
   </div>
   <dialog id="admUser" class="sheet adm-sheet">
     <div class="sheet-head"><h2 id="admUserName"></h2><button class="icon-btn" id="admUserClose" type="button" title="Zavřít"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>

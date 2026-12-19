@@ -100,10 +100,163 @@ async function openUser(id) {
       : '<p class="muted small">Žádná uložená partie.</p>';
   } catch (e) { $('admUserGames').textContent = 'Nepodařilo se načíst: ' + (e?.message || e); }
 }
+// ================================================================ anticheat
+// Každou dohranou online partii (aspoň 15 tahů každé strany) projde Stockfish v tomhle prohlížeči a pro každou stranu
+// se spočítá skóre podezření 0–100 z několika signálů. Je to jen statistické vodítko, ne důkaz: rozhoduje člověk.
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const median = xs => { if (!xs.length) return null; const a = [...xs].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+const mean = xs => xs.reduce((a, x) => a + x, 0) / xs.length;
+const sdev = xs => { const m = mean(xs); return Math.sqrt(mean(xs.map(x => (x - m) ** 2))); };
+// očekávaná přesnost partie a podíl nejlepších tahů podle ratingu (hrubý odhad, kalibrovat podle reálných dat)
+const expAcc = r => 100 - 55 * Math.exp(-r / 1400);
+const expMatch = r => Math.min(0.7, 0.25 + r / 5000);
+const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';
+
+function acScore(g, color, an, hist) {
+  const ms = g.move_ms || [], hasTime = ms.length >= g.moves.length - 1 && ms.length > 0;
+  const rating = (color === 'w' ? g.white_rating : g.black_rating) || (hist.ratings.length ? hist.ratings.at(-1) : 800);
+  const acc = an.acc?.[color] ?? null;
+  // zbývající čas na hodinách před každým tahem (kvůli časové tísni)
+  let rem = g.base_ms;
+  const own = [];
+  an.plies.forEach((p, k) => {
+    if (p.c !== color) return;
+    const think = hasTime ? ms[k] : null;
+    const tt = g.base_ms != null && rem != null && rem < Math.max(10000, g.base_ms * 0.1);
+    if (g.base_ms != null && k >= 2 && think != null) rem = rem - think + (g.inc_ms || 0);
+    own.push({ ...p, k, think, tt, obvious: p.choices === 1 || (p.recapture && p.best) || (p.best && p.gap >= 30),
+      complex: !p.book && p.gap < 8 && p.choices >= 10 });
+  });
+  const mid = own.filter(p => p.k >= 10 && !p.book);
+  const T = hasTime ? mid.filter(p => p.think >= 400 && !p.tt && p.choices > 1) : [];
+  const times = T.map(p => p.think), med = median(times);
+  const d = { rating, acc, exp: +expAcc(rating).toFixed(1), n: own.length, times: hasTime,
+    fast: hasTime ? mid.filter(p => p.think < 400).length : 0, tt: own.filter(p => p.tt).length };
+  const parts = [];   // [váha, 0..1]
+  // 1) přesnost vůči ratingu
+  const z = acc != null ? (acc - d.exp) / 9 : null;
+  d.z = z != null ? +z.toFixed(2) : null;
+  if (z != null) parts.push([30, clamp01((z - 1) / 2)]);
+  // 2) přesnost vůči vlastní historii
+  if (acc != null && hist.acc.length >= 3) {
+    const hm = mean(hist.acc), hz = (acc - hm) / Math.max(5, sdev(hist.acc));
+    d.histMean = +hm.toFixed(1); d.hz = +hz.toFixed(2);
+    parts.push([15, clamp01((hz - 1) / 2)]);
+  }
+  // 3) shoda s prvním tahem enginu u tahů, které nejsou jasné
+  const nonObv = mid.filter(p => !p.obvious);
+  if (nonObv.length >= 8) {
+    d.match = +(nonObv.filter(p => p.best).length / nonObv.length).toFixed(2); d.expMatch = +expMatch(rating).toFixed(2);
+    parts.push([15, clamp01((d.match - d.expMatch - 0.1) / 0.25)]);
+  }
+  // časové signály mají smysl jen u partie, která je přesnější, než by odpovídalo ratingu
+  const gate = z == null ? 0.5 : clamp01((z + 0.5) / 1.5);
+  // 4) pravidelnost: člověk hraje někdy hned, někdy dlouho přemýšlí; stále stejné tempo je podezřelé
+  if (times.length >= 12) { d.cv = +(sdev(times) / mean(times)).toFixed(2); d.nT = times.length; parts.push([15 * gate, clamp01((0.6 - d.cv) / 0.35)]); }
+  // 5) jasný tah (jediný tah, braní zpět, jediný dobrý tah) trval dlouho
+  const obv = T.filter(p => p.obvious);
+  if (obv.length >= 3 && med) {
+    const slow = obv.filter(p => p.think > Math.max(2.5 * med, 5000));
+    d.obv = obv.length; d.obvSlow = slow.length;
+    d.slowList = slow.slice(0, 6).map(p => [Math.floor(p.k / 2) + 1, p.think, p.recapture ? 'r' : p.choices === 1 ? '1' : 'g']);
+    parts.push([15 * gate, clamp01(slow.length / obv.length / 0.4)]);
+  }
+  // 6) složité pozice by měly trvat déle než jasné
+  const cx = T.filter(p => p.complex).map(p => p.think), ob = obv.map(p => p.think);
+  if (cx.length >= 3 && ob.length >= 3) { d.ratio = +(median(cx) / Math.max(300, median(ob))).toFixed(2); parts.push([10 * gate, clamp01((1.3 - d.ratio) / 0.8)]); }
+  const wsum = parts.reduce((a, [w]) => a + w, 0);
+  const score = wsum ? Math.round(100 * parts.reduce((a, [w, v]) => a + w * v, 0) / wsum) : 0;
+  return { score, acc, data: d };
+}
+const acLevel = s => (s >= 50 ? ['hi', 'vysoké'] : s >= 25 ? ['mid', 'zvýšené'] : ['lo', 'nízké']);
+const acBadge = s => { const [c, t] = acLevel(s); return `<span class="ac-score ${c}" title="podezření ${t}">${s}</span>`; };
+
+async function acRun() {
+  const btn = $('acRun'), st = $('acStatus');
+  if (A.acBusy) { A.acStop = true; btn.textContent = 'Zastavuji…'; return; }
+  A.acBusy = true; A.acStop = false; btn.textContent = 'Zastavit';
+  const hist = new Map();   // uživatel → přesnosti a ratingy z dřívějších kontrol
+  const histOf = async uid => {
+    if (!hist.has(uid)) {
+      const rows = await rpc('admin_ac_user', { p_user: uid });
+      hist.set(uid, { acc: rows.map(r => r.accuracy).filter(a => a != null), ratings: rows.map(r => r.rating).filter(Boolean) });
+    }
+    return hist.get(uid);
+  };
+  let done = 0;
+  try {
+    const games = await rpc('admin_ac_pending', { p_days: 60 });
+    if (!games.length) st.textContent = 'Všechny dohrané online partie za posledních 60 dní už jsou zkontrolované.';
+    for (const [gi, g] of games.entries()) {
+      if (A.acStop) break;
+      const an = await X.acAnalyze(g.moves, (i, n) => { st.textContent = `Partie ${gi + 1} z ${games.length} (${g.white_name || '?'} – ${g.black_name || '?'}): tah ${i} z ${n}`; });
+      for (const c of ['w', 'b']) {
+        const uid = c === 'w' ? g.white : g.black;
+        if (!uid || (c === 'w' ? g.done_w : g.done_b)) continue;
+        const h = await histOf(uid), r = acScore(g, c, an, h);
+        await rpc('admin_ac_save', { p_game: g.id, p_color: c, p_score: r.score, p_accuracy: r.acc, p_data: r.data });
+        if (r.acc != null) h.acc.push(r.acc);
+        if (r.data.rating) h.ratings.push(r.data.rating);
+      }
+      done++;
+    }
+    if (games.length) st.textContent = `Zkontrolováno ${done} ${done === 1 ? 'partie' : 'partií'}${A.acStop ? ' (zastaveno)' : ''}.`;
+  } catch (e) { st.textContent = 'Kontrola selhala: ' + (e?.message || e); }
+  A.acBusy = false; btn.textContent = 'Zkontrolovat nové partie';
+  loadAc().catch(err);
+}
+async function loadAc() {
+  A.ac = await rpc('admin_ac_players');
+  $('admAc').innerHTML = `<thead><tr><th>Hráč</th><th>Nejvyšší</th><th>Průměr</th><th>Partie</th><th>Podezřelé</th><th>Přesnost</th><th>Rating</th><th>Za 30 dní</th><th>Poslední</th></tr></thead><tbody>${
+    A.ac.map(u => `<tr data-acu="${u.id}">
+      <td><div class="adm-u"><span class="av">${X.avatarInner(u)}</span><b>${X.esc(u.username || '(bez jména)')}</b></div></td>
+      <td>${acBadge(u.max_score)}</td><td>${Math.round(u.avg_score)}</td><td>${u.games}</td><td>${u.flagged || '–'}</td>
+      <td>${u.avg_accuracy != null ? u.avg_accuracy.toFixed(1) : '–'}</td><td>${u.rating ?? '–'}</td>
+      <td>${u.rating_30d ? X.signedDelta(u.rating_30d) : '–'}</td><td>${dt(u.last_at)}</td></tr>`).join('')
+  }</tbody>`;
+  if (!A.ac.length) $('admAc').innerHTML += '<caption>Zatím nic zkontrolováno. Spusť kontrolu tlačítkem výše.</caption>';
+}
+async function openAcUser(id) {
+  const u = (A.ac || []).find(x => x.id === id);
+  if (!u) return;
+  $('admUserName').textContent = `Anticheat: ${u.username || 'hráč'}`;
+  $('admUserBody').innerHTML = '<p class="muted small">Načítám…</p>';
+  $('admUser').showModal();
+  try {
+    const rows = await rpc('admin_ac_user', { p_user: id });
+    const accs = rows.map(r => r.accuracy).filter(a => a != null);
+    const row = r => {
+      const d = r.data || {}, items = [];
+      if (r.accuracy != null) items.push(`přesnost <b>${r.accuracy.toFixed(1)}</b> (čekáno ${d.exp} při ratingu ${d.rating})`);
+      if (d.histMean != null) items.push(`jeho průměr ${d.histMean}`);
+      if (d.match != null) items.push(`nejlepší tah ${Math.round(d.match * 100)} % (čekáno ${Math.round(d.expMatch * 100)} %)`);
+      if (!d.times) items.push('časy tahů nejsou k dispozici (starší partie)');
+      if (d.cv != null) items.push(`pravidelnost tempa ${d.cv} ${d.cv < 0.4 ? '<span class="warn">(velmi pravidelné)</span>' : ''}`);
+      if (d.obv) items.push(`jasné tahy dlouho: ${d.obvSlow} z ${d.obv}`);
+      if (d.ratio != null) items.push(`složité / jasné pozice: ${d.ratio}×`);
+      if (d.fast) items.push(`okamžitých tahů (předtahy): ${d.fast}`);
+      if (d.tt) items.push(`v časové tísni: ${d.tt}`);
+      const slow = (d.slowList || []).map(([n, ms, t]) => `${n}. tah ${sec(ms)} (${t === 'r' ? 'braní zpět' : t === '1' ? 'jediný tah' : 'jediný dobrý tah'})`).join(', ');
+      const res = r.result === '1/2-1/2' ? 'remíza' : (r.result === '1-0') === (r.color === 'w') ? 'výhra' : 'prohra';
+      return `<div class="ac-game"><div class="ac-head">${acBadge(r.score)}<b>proti ${X.esc(r.opponent || '?')}</b>
+          <small>${dt(r.played_at)} · ${r.color === 'w' ? 'bílými' : 'černými'} · ${res} · ${X.esc(X.tcLabel(r.time_control))}${r.rated ? '' : ' · přátelská'} · ${X.esc(r.code)}</small></div>
+        <div class="ac-items">${items.join(' · ')}</div>${slow ? `<div class="ac-items muted">Dlouho u jasného tahu: ${slow}</div>` : ''}</div>`;
+    };
+    $('admUserBody').innerHTML = `<div class="adm-info">
+        <div><span>Kontrolovaných partií</span><b>${rows.length} · podezřelých ${rows.filter(r => r.score >= 50).length}</b></div>
+        <div><span>Přesnost</span><b>${accs.length ? `průměr ${mean(accs).toFixed(1)} · rozptyl ±${sdev(accs).toFixed(1)}` : '–'}</b></div>
+        <div><span>Rating</span><b>${u.rating ?? '–'}${u.rating_30d ? ` (${X.signedDelta(u.rating_30d)} za 30 dní)` : ''}</b></div>
+      </div>
+      <p class="muted small">Skóre je statistické vodítko z přesnosti, shody s enginem a časů tahů, ne důkaz. U krátkých partií a málo partií se snadno splete.</p>
+      <div class="ac-list">${rows.slice().reverse().map(row).join('')}</div>`;
+  } catch (e) { $('admUserBody').textContent = 'Nepodařilo se načíst: ' + (e?.message || e); }
+}
+
+const TAB_LOAD = { users: () => loadUsers(), live: () => loadLive(), ac: () => loadAc() };
 async function refresh() {
   $('admMsg').hidden = true;
   try {
-    await Promise.all([loadOverview(), A.tab === 'users' ? loadUsers() : loadLive()]);
+    await Promise.all([loadOverview(), TAB_LOAD[A.tab]()]);
     A.loaded = true;
   } catch (e) { err(e); }
 }
@@ -111,7 +264,7 @@ function setTab(t) {
   A.tab = t;
   document.querySelectorAll('#admTabs button').forEach(b => b.classList.toggle('on', b.dataset.at === t));
   document.querySelectorAll('[data-ap]').forEach(el => { el.hidden = el.dataset.ap !== t; });
-  (t === 'users' ? loadUsers() : loadLive()).catch(err);
+  TAB_LOAD[t]().catch(err);
 }
 export function adminShown(on) {
   clearInterval(A.timer); A.timer = null;
@@ -127,6 +280,8 @@ export function initAdmin(ctx) {
   let t;
   $('admSearch').oninput = () => { clearTimeout(t); t = setTimeout(() => loadUsers().catch(err), 300); };
   $('admUsers').onclick = e => { const r = e.target.closest('[data-uid]'); if (r) openUser(r.dataset.uid); };
+  $('admAc').onclick = e => { const r = e.target.closest('[data-acu]'); if (r) openAcUser(r.dataset.acu); };
+  $('acRun').onclick = acRun;
   $('admUserClose').onclick = () => $('admUser').close();
   $('admUser').addEventListener('click', e => { if (e.target === $('admUser') || e.target.closest('a')) $('admUser').close(); });
 }
