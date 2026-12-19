@@ -1196,3 +1196,106 @@ end $$;
 revoke all on function public.tri_rate() from public, anon, authenticated;
 drop trigger if exists tri_rate on public.tri_games;
 create trigger tri_rate before update on public.tri_games for each row execute function public.tri_rate();
+
+-- =====================================================================
+-- Administrace: přehled uživatelů a provozu. Jen pro účty v tabulce admins.
+-- Admina přidáš jen tady v SQL editoru (z aplikace to nejde):
+--   insert into public.admins (user_id) select id from public.profiles where username = 'TVOJE_JMENO';
+-- Všechny funkce jsou jen ke čtení a samy kontrolují, že je volající admin.
+-- =====================================================================
+create table if not exists public.admins (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and exists (select 1 from admins where user_id = auth.uid()) $$;
+revoke all on function public.is_admin() from public, anon;
+grant execute on function public.is_admin() to authenticated;
+
+create or replace function public.admin_overview() returns json
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return json_build_object(
+    'users',        (select count(*) from auth.users),
+    'users_7d',     (select count(*) from auth.users where created_at > now() - interval '7 days'),
+    'active_7d',    (select count(*) from auth.users where last_sign_in_at > now() - interval '7 days'),
+    'unconfirmed',  (select count(*) from auth.users where email_confirmed_at is null),
+    'games',        (select count(*) from games),
+    'games_7d',     (select count(*) from games where created_at > now() - interval '7 days'),
+    'physical',     (select count(*) from games where mode = 'physical'),
+    'online',       (select count(*) from online_games where status = 'finished'),
+    'online_live',  (select count(*) from online_games where status = 'active'),
+    'waiting',      (select count(*) from online_games where status = 'waiting') + (select count(*) from tri_games where status = 'waiting'),
+    'tri',          (select count(*) from tri_games where status = 'finished'),
+    'tri_live',     (select count(*) from tri_games where status = 'active'),
+    'puzzles',      (select coalesce(sum(puzzles), 0) from profiles),
+    'friendships',  (select count(*) from friendships where status = 'accepted'),
+    'daily', (select json_agg(json_build_object('d', d::date,
+                'users', (select count(*) from auth.users u where u.created_at::date = d::date),
+                'games', (select count(*) from games g where g.created_at::date = d::date)
+                       + (select count(*) from online_games o where o.created_at::date = d::date and o.status = 'finished')) order by d)
+              from generate_series(current_date - 29, current_date, interval '1 day') d),
+    'opponents', (select json_object_agg(opponent, n) from (select opponent, count(*) n from games group by opponent) x)
+  );
+end $$;
+revoke all on function public.admin_overview() from public, anon;
+grant execute on function public.admin_overview() to authenticated;
+
+create or replace function public.admin_users(p_search text default null)
+returns table (id uuid, email text, username text, avatar text, created_at timestamptz, last_sign_in_at timestamptz,
+  confirmed boolean, rating integer, peak_rating integer, rated_games integer, puzzles integer, puzzle_rating integer,
+  saved_games bigint, friends bigint, admin boolean)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return query
+  select u.id, u.email::text, p.username, p.avatar, u.created_at, u.last_sign_in_at, u.email_confirmed_at is not null,
+    p.rating, p.peak_rating, p.games, p.puzzles, p.puzzle_rating,
+    (select count(*) from games g where g.user_id = u.id),
+    (select count(*) from friendships f where f.status = 'accepted' and u.id in (f.requester, f.addressee)),
+    exists (select 1 from admins a where a.user_id = u.id)
+  from auth.users u left join profiles p on p.id = u.id
+  where p_search is null or p_search = '' or u.email ilike '%' || p_search || '%' or p.username ilike '%' || p_search || '%'
+  order by u.created_at desc
+  limit 500;
+end $$;
+revoke all on function public.admin_users(text) from public, anon;
+grant execute on function public.admin_users(text) to authenticated;
+
+-- posledních 50 uložených partií uživatele (bez PGN, to zůstává soukromé)
+create or replace function public.admin_user_games(p_user uuid)
+returns table (created_at timestamptz, opponent text, opponent_name text, level smallint, color text, player_result text,
+  reason text, mode text, time_control text, moves smallint, rating_delta integer)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return query select g.created_at, g.opponent, g.opponent_name, g.level, g.color, g.player_result, g.reason, g.mode,
+    g.time_control, g.moves, g.rating_delta
+  from games g where g.user_id = p_user order by g.created_at desc limit 50;
+end $$;
+revoke all on function public.admin_user_games(uuid) from public, anon;
+grant execute on function public.admin_user_games(uuid) to authenticated;
+
+-- právě běžící a čekající online partie (dvou i tří hráčů)
+create or replace function public.admin_live()
+returns table (kind text, status text, code text, players text, time_control text, moves integer, rated boolean, updated_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  return query
+  select '2'::text, o.status, o.code, concat_ws(' – ', coalesce(o.white_name, '?'), coalesce(o.black_name, '?')), o.time_control,
+    cardinality(o.moves), o.rated, o.updated_at
+  from online_games o where o.status in ('active', 'waiting') and o.updated_at > now() - interval '1 day'
+  union all
+  select '3'::text, t.status, t.code, array_to_string(array(select coalesce(x, '?') from unnest(t.names) x), ' – '), t.time_control,
+    cardinality(t.moves), t.rated, t.updated_at
+  from tri_games t where t.status in ('active', 'waiting') and t.updated_at > now() - interval '1 day'
+  order by 8 desc limit 200;
+end $$;
+revoke all on function public.admin_live() from public, anon;
+grant execute on function public.admin_live() to authenticated;

@@ -6,6 +6,7 @@ import * as online from './online.js';
 import * as social from './social.js';
 import { SUPABASE_URL } from './config.js';
 import { initTri, triShown, triResume } from './tri-ui.js';
+import { initAdmin, adminShown, checkAdmin } from './admin.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1952,11 +1953,14 @@ function socialStart(user) {
   loadMyRatings();
   PL.stop = social.watchChallenges(user.id, refreshSocial);
   triResume();
+  checkAdmin();
 }
 function socialStop() {
   if (PL.stop) PL.stop();
   Object.assign(PL, { me: null, fr: null, ladder: null, chal: [], stop: null, ratings: null, op: null, seen: new Set() });
   renderHomeFriends();
+  $('navAdmin').hidden = true;
+  if (view() === 'admin') go('#/');
   $('plOff').hidden = false; $('plIn').hidden = true;
   renderChallengeBar(); renderBadge();
 }
@@ -2123,8 +2127,8 @@ function buildChallenges() {
 }
 
 // ================================================================ stránky: Domů, Hrát, Profil, Žebříčky, profil hráče
-const ROUTES = { '': 'home', hrat: 'play', tri: 'tri', trenink: 'train', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
-const VIEW_HASH = { home: '#/', play: '#/hrat', tri: '#/tri', train: '#/trenink', profile: '#/profil', ladder: '#/zebricky' };
+const ROUTES = { '': 'home', hrat: 'play', tri: 'tri', admin: 'admin', trenink: 'train', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
+const VIEW_HASH = { home: '#/', play: '#/hrat', tri: '#/tri', admin: '#/admin', train: '#/trenink', profile: '#/profil', ladder: '#/zebricky' };
 const PROF_SUB = { '': 'overview', partie: 'games', statistiky: 'stats', uspechy: 'ach', pratele: 'friends' };
 const PROF_HASH = { overview: '#/profil', games: '#/profil/partie', stats: '#/profil/statistiky', ach: '#/profil/uspechy', friends: '#/profil/pratele' };
 const MODE_INFO = { overall: ['Celkový', ICON.trophy], bullet: ['Bullet', ICON.bolt], blitz: ['Blitz', ICON.flame], rapid: ['Rapid', ICON.clock], classical: ['Klasika', ICON.hourglass],
@@ -2154,6 +2158,7 @@ function showView(v, sub = '') {
   if (v === 'play') placeVideo();
   if (v === 'train') showTrain(sub);
   if (v === 'tri' || prev === 'tri') triShown(v === 'tri');
+  if (v === 'admin' || prev === 'admin') adminShown(v === 'admin');
   if (v !== 'train') TR.shown = false;
   renderChallengeBar();
 }
@@ -3612,6 +3617,7 @@ initTri({
   myId: () => account.currentUser()?.id || null,
   myName: () => PL.me?.username || (account.currentUser() && account.displayName(account.currentUser())) || '',
 });
+initAdmin({ esc, go, tcLabel, signedDelta, avatarInner, myId: () => account.currentUser()?.id || null });
 buildChallengeDialog();
 buildAccount();
 setPhase('setup');

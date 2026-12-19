@@ -24,6 +24,7 @@
   <button data-view="train"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg><span>Trénink</span></button>
   <button data-view="ladder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Žebříčky</span></button>
   <button data-view="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg><span id="tabAccount">Profil</span><i class="badge" id="playersBadge" hidden></i></button>
+  <button data-view="admin" id="navAdmin" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6Z"/><path d="m9 12 2 2 4-4"/></svg><span>Admin</span></button>
 </nav>
 <div id="challengeBar" class="challenge-bar" hidden></div>
 <main class="views">
@@ -559,6 +560,31 @@
       </div>
     </aside>
   </div>
+</section>
+
+<section class="view" data-view="admin" hidden>
+  <div class="page">
+    <div class="home-head">
+      <div><h1>Administrace</h1><p class="muted">Přehled uživatelů a provozu. Vidí ji jen účty, které jsou v databázi vedené jako admin.</p></div>
+      <button class="btn" id="admRefresh" type="button">Obnovit</button>
+    </div>
+    <p id="admMsg" class="small err" hidden></p>
+    <div id="admStats" class="adm-stats"></div>
+    <div class="card adm-card">
+      <div class="card-head"><h2>Posledních 30 dní</h2><span class="adm-legend"><i class="u"></i>registrace <i class="g"></i>partie</span></div>
+      <div id="admChart" class="adm-chart"></div>
+    </div>
+    <div class="seg adm-tabs" id="admTabs"><button data-at="users" class="on">Uživatelé</button><button data-at="live">Živé hry</button></div>
+    <div class="card adm-card" data-ap="users">
+      <input id="admSearch" class="adm-search" placeholder="Hledat podle e-mailu nebo jména" autocomplete="off" spellcheck="false">
+      <div class="adm-table-wrap"><table class="adm-table" id="admUsers"></table></div>
+    </div>
+    <div class="card adm-card" data-ap="live" hidden><div class="adm-table-wrap"><table class="adm-table" id="admLive"></table></div></div>
+  </div>
+  <dialog id="admUser" class="sheet adm-sheet">
+    <div class="sheet-head"><h2 id="admUserName"></h2><button class="icon-btn" id="admUserClose" type="button" title="Zavřít"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div id="admUserBody" class="adm-user"></div>
+  </dialog>
 </section>
 
 <section class="view" data-view="ladder" hidden>
