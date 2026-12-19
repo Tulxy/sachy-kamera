@@ -46,6 +46,7 @@ const THEMES = {
   maple2: { name: 'Javor 2',  light: '#ddc096', dark: '#ab775a', img: 'maple2.jpg' },
   horsey: { name: 'Horsey',   light: '#f7ebd8', dark: '#906748', img: 'horsey.jpg' },
   marble: { name: 'Mramor',   light: '#7e9580', dark: '#627961', img: 'marble.jpg' },
+  ice:    { name: 'Ledové moře', light: '#e9eff4', dark: '#7f9fbb', img: 'boards/ice.svg' },
   bmarble: { name: 'Modrý mramor', light: '#e6e0d4', dark: '#95a0af', img: 'blue-marble.jpg' },
   blue2:  { name: 'Modrá textura', light: '#8297ad', dark: '#5f768a', img: 'blue2.jpg' },
   canvas: { name: 'Plátno',   light: '#cbcee0', dark: '#73839d', img: 'canvas2.jpg' },
@@ -83,7 +84,7 @@ const ACC = { p: 'pěšce', n: 'jezdce', b: 'střelce', r: 'věž', q: 'dámu', 
 const PVAL = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 
 const DEFAULTS = {
-  theme: 'green', pieces: 'cburnett', coords: true, dots: true, sound: true, voice: true,
+  theme: 'ice', pieces: 'staunty', coords: true, dots: true, sound: true, voice: true,
   engine: 'bot', levels: { builtin: 1, stockfish: 3, human: 0, online: 0, bot: 3 }, color: 'w', time: '10+0',
   mode: 'physical', threshold: 20, auto: false, hint: false, rated: true, live: true, coach: false, qtime: '10+0', botThink: true, rvDepth: 'std',
 };
@@ -804,17 +805,18 @@ function updateKings() {
 }
 
 // ================================================================ panel: vzhled
+const boardSrc = img => (img.startsWith('boards/') ? img : BOARD_CDN + img);   // vlastní šachovnice jsou v aplikaci
 function applyTheme() {
   const t = THEMES[cfg.theme] || THEMES.green;
   const root = document.documentElement;
   root.style.setProperty('--light', t.light);
   root.style.setProperty('--dark', t.dark);
-  root.style.setProperty('--board-img', t.img ? `url("${BOARD_CDN}${t.img}")` : 'none');
+  root.style.setProperty('--board-img', t.img ? `url("${boardSrc(t.img)}")` : 'none');
   root.classList.toggle('board-img', !!t.img);
 }
 function buildLook() {
   $('themeList').innerHTML = Object.entries(THEMES).map(([id, t]) =>
-    `<button class="swatch" data-theme="${id}">${t.img ? `<div class="mini img"><img loading="lazy" src="${BOARD_CDN}${t.img}" alt=""></div>` : `<div class="mini">
+    `<button class="swatch" data-theme="${id}">${t.img ? `<div class="mini img"><img loading="lazy" src="${boardSrc(t.img)}" alt=""></div>` : `<div class="mini">
       <i style="background:${t.light}"></i><i style="background:${t.dark}"></i><i style="background:${t.dark}"></i><i style="background:${t.light}"></i>
     </div>`}<small>${t.name}</small></button>`).join('');
   $('pieceList').innerHTML = PIECE_SETS.map(([id, name]) =>
