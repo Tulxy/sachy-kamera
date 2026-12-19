@@ -2272,7 +2272,6 @@ function gameRows(list) {
 }
 function renderRecent() {
   const user = account.currentUser();
-  $('homeGamesCard').hidden = !user;
   $('homeGames').innerHTML = user ? gameRows(HIST.games.slice(0, 5)) : '<p class="muted small">Po přihlášení se tu ukážou tvoje poslední partie.</p>';
   $('profRecent').innerHTML = gameRows(HIST.games.slice(0, 5));
   const n = user ? dayStreak() : 0;
