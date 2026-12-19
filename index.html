@@ -41,23 +41,13 @@
         <div class="chips quick" id="quickTimes"></div>
         <button class="btn green big" id="quickPlay">Začít partii</button>
         <p class="muted small center" id="quickHint">Najde ti soupeře se stejným tempem. Hodnocená partie.</p>
-        <div class="menu">
-          <button class="mbtn" data-start="friend"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg></span><span><b>Hrát s přítelem</b><small>Pozvánka odkazem nebo výzva příteli</small></span></button>
-          <button class="mbtn" data-start="bot"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h0M15 13h0" stroke-width="2.6"/><path d="M9.5 16.5h5"/></svg></span><span><b>Hrát s počítačem</b><small>Od začátečníka po Stockfish</small></span></button>
-          <button class="mbtn" data-start="coach"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg></span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
-          <button class="mbtn" data-tri="1"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/><path d="M12 12V3M12 12l8 4.5M12 12l-8 4.5" opacity=".55"/></svg></span><span><b>Šachy pro 3 hráče</b><small>Šestiúhelníková deska: boti, u jedné desky i online</small></span></button>
-          <button class="mbtn" data-start="human"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5M10.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/></svg></span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
-          <button class="mbtn" data-start="board"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
-          <button class="mbtn" data-train="puzzles"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg></span><span><b>Úlohy a trénink</b><small>Najdi nejlepší tah, nauč se zahájení</small></span></button>
-          <button class="mbtn" data-start="pgn"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></span><span><b>Rozebrat partii</b><small>Vlož PGN z chess.com nebo lichess</small></span></button>
-        </div>
       </div>
       <div class="col">
         <div class="card">
           <div class="card-head"><h2>Moje ratingy</h2><a href="#/zebricky">Žebříčky ›</a></div>
           <div id="homeRatings" class="rating-cards"></div>
         </div>
-        <div class="card">
+        <div class="card" id="homeGamesCard">
           <div class="card-head"><h2>Poslední partie</h2><a href="#/profil/partie">Všechny ›</a></div>
           <div id="homeGames" class="history"></div>
         </div>
@@ -66,6 +56,17 @@
           <div id="homeFriends" class="plist"></div>
         </div>
       </div>
+    </div>
+    <div class="home-sec"><h2>Další způsoby hry</h2></div>
+    <div class="menu home-modes">
+      <button class="mbtn" data-start="friend"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg></span><span><b>Hrát s přítelem</b><small>Pozvánka odkazem nebo výzva příteli</small></span></button>
+      <button class="mbtn" data-start="bot"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h0M15 13h0" stroke-width="2.6"/><path d="M9.5 16.5h5"/></svg></span><span><b>Hrát s počítačem</b><small>Od začátečníka po Stockfish</small></span></button>
+      <button class="mbtn" data-start="coach"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg></span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
+      <button class="mbtn" data-tri="1"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z"/><path d="M12 12V3M12 12l8 4.5M12 12l-8 4.5" opacity=".55"/></svg></span><span><b>Šachy pro 3 hráče</b><small>Šestiúhelníková deska: boti, u jedné desky i online</small></span></button>
+      <button class="mbtn" data-start="human"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5M10.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/></svg></span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
+      <button class="mbtn" data-start="board"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
+      <button class="mbtn" data-train="puzzles"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg></span><span><b>Úlohy a trénink</b><small>Najdi nejlepší tah, nauč se zahájení</small></span></button>
+      <button class="mbtn" data-start="pgn"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></span><span><b>Rozebrat partii</b><small>Vlož PGN z chess.com nebo lichess</small></span></button>
     </div>
   </div>
 </section>
