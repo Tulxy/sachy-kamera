@@ -1610,7 +1610,7 @@ function openGameForReview(c, r) {
   stopWatch();
   const hist = c.history({ verbose: true });
   Object.assign(G, {
-    chess: c, engine: r.opponent, coach: false, level: r.level ?? 0, player: r.color || 'w', orient: r.color || 'w',
+    chess: c, engine: r.opponent === 'chesscom' ? 'online' : r.opponent, coach: false, level: r.level ?? 0, player: r.color || 'w', orient: r.color || 'w',
     pending: null, selected: null, arrows: [], lastMove: hist[hist.length - 1] || null,
     saved: Promise.resolve(r.id && r.accuracy_w == null ? r.id : null), oppName: r.opponent_name || '',
   });
