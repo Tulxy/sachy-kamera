@@ -2020,6 +2020,7 @@ async function loadProfile(name) {
     const p = await social.ensureProfile(name || account.displayName(account.currentUser()));
     if (PL.me?.id !== p.id) return;
     PL.me = p; renderProfile();
+    if (PL.ptab === 'games') ccRender();
   } catch (e) { plMsg('plMsg', social.errorText(e)); }
 }
 function renderProfile() {
@@ -2311,6 +2312,7 @@ const CC = { busy: false };
 async function ccRender(msg) {
   const uid = account.currentUser()?.id, body = $('ccBody');
   if (!uid) return;
+  if (!body.innerHTML.trim()) body.innerHTML = '<p class="muted small">Načítám…</p>';
   if (msg !== undefined) $('ccMsg').innerHTML = msg;
   let s;
   try { s = await social.chesscomState(uid); } catch (e) { body.innerHTML = `<p class="small err">${esc(social.chesscomError(e))}</p>`; return; }
