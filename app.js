@@ -1533,7 +1533,7 @@ function renderStats() {
   // prstenec výher, remíz a proher
   const C = 2 * Math.PI * 42, seg = (v, off, col) => (v ? `<circle cx="50" cy="50" r="42" fill="none" stroke="${col}" stroke-width="11" stroke-dasharray="${v / n * C} ${C}" stroke-dashoffset="${-off / n * C}" transform="rotate(-90 50 50)"/>` : '');
   const donut = `<svg viewBox="0 0 100 100" class="donut"><circle cx="50" cy="50" r="42" fill="none" stroke="#2c2c2c" stroke-width="11"/>
-    ${seg(cnt.win, 0, '#6cc070')}${seg(cnt.draw, cnt.win, '#9a9792')}${seg(cnt.loss, cnt.win + cnt.draw, '#e5484d')}
+    ${seg(cnt.win, 0, '#81b64c')}${seg(cnt.draw, cnt.win, '#9a9792')}${seg(cnt.loss, cnt.win + cnt.draw, '#e5484d')}
     <text x="50" y="49" text-anchor="middle" class="d-big">${pct(cnt.win)} %</text><text x="50" y="63" text-anchor="middle" class="d-small">výher</text></svg>`;
   // přesnost posledních partií
   const last = vs.slice(0, 20).reverse().map(r => (r.color === 'w' ? r.accuracy_w : r.accuracy_b)).filter(a => a != null);
