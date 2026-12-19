@@ -853,3 +853,4 @@ dialog.sheet::backdrop { background: rgba(10,10,9,.55); backdrop-filter: blur(4p
 .ach-strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ach-toast { display: flex; align-items: center; gap: 10px; } .ach-toast small { display: block; font-size: 11px; opacity: .8; } .ach-toast .bdg { width: 34px; height: 34px; }
 .donut text, .ach-ring text { stroke: none; }
+.appnav .brand .logo-img { width: 48px; height: 48px; display: block; border-radius: 12px; }
