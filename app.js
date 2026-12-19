@@ -889,10 +889,9 @@ function previewSetup() {
 // záložka spouštění: boti / trenér / Stockfish / online / dva hráči jsou nastavení hry, volná deska a pro 3 jen odkazují dál
 const SETUP = { tab: null };
 const setupTab = () => SETUP.tab || (cfg.engine === 'human' || cfg.engine === 'online' ? cfg.engine
-  : cfg.coach && isBotEngine(cfg.engine) ? 'coach' : cfg.engine === 'stockfish' ? 'stockfish' : 'bot');
+  : cfg.engine === 'stockfish' ? 'stockfish' : 'bot');
 const TAB_HINT = {
   bot: 'Boti hrají jako lidé různé síly, od úplného začátečníka po velmistra.',
-  coach: 'Hraješ proti botovi a trenér komentuje každý tvůj tah, upozorní na chyby a poradí lepší tah.',
   stockfish: 'Nejsilnější šachový program, síla se dá nastavit.',
   online: 'Hra s kamarádem přes internet. Oba musíte mít účet.',
   human: 'Dva hráči u jedné desky. Aplikace zapisuje tahy a po hře udělá rozbor.',
@@ -901,8 +900,8 @@ const TAB_HINT = {
 };
 function setSetupTab(t) {
   SETUP.tab = t === 'free' || t === 'tri' ? t : null;
-  if (t === 'bot' || t === 'coach') { if (cfg.engine !== 'bot' && cfg.engine !== 'builtin') cfg.engine = 'bot'; cfg.coach = t === 'coach'; }
-  else if (t === 'stockfish') { cfg.engine = 'stockfish'; cfg.coach = false; }
+  if (t === 'bot') { if (cfg.engine !== 'bot' && cfg.engine !== 'builtin') cfg.engine = 'bot'; }
+  else if (t === 'stockfish') cfg.engine = 'stockfish';
   else if (t === 'online' || t === 'human') cfg.engine = t;
   updateSetup();
 }
@@ -913,7 +912,7 @@ function updateSetup() {
   $('gameOpts').hidden = tab === 'free' || tab === 'tri';
   $('freeBox').hidden = tab !== 'free';
   $('triBox').hidden = tab !== 'tri';
-  $('optLive').closest('label').hidden = tab === 'online' || tab === 'coach';
+  $('optLive').closest('label').hidden = tab === 'online';
   document.querySelectorAll('#colorSeg button').forEach(b => b.classList.toggle('on', b.dataset.color === cfg.color));
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === cfg.mode));
   document.querySelectorAll('#timeChips button').forEach(b => b.classList.toggle('on', b.dataset.time === cfg.time));
@@ -929,6 +928,8 @@ function updateSetup() {
   $('levelBox').hidden = human || net || botEng;
   $('botBox').hidden = !botEng;
   if (botEng) renderBots();
+  $('coachRow').hidden = human || net;
+  $('optCoach').checked = !!cfg.coach;
   $('thinkRow').hidden = human || net;
   $('optThink').checked = cfg.botThink !== false;
   $('onlineBox').hidden = !net || !$('invite').hidden || tab !== 'online';
@@ -958,6 +959,7 @@ function buildSetup() {
   $('botList').onclick = e => { const b = e.target.closest('[data-bot]'); if (b) { cfg.levels.bot = +b.dataset.bot; updateSetup(); } };
   $('level').oninput = e => { cfg.levels[cfg.engine] = +e.target.value; updateSetup(); };
   $('ratedChk').onchange = e => { cfg.rated = e.target.checked; save(); };
+  $('optCoach').onchange = e => { cfg.coach = e.target.checked; save(); };
   $('optThink').onchange = e => { cfg.botThink = e.target.checked; save(); };
   $('timeChips').innerHTML = TIMES.map(([id, label, sub]) => `<button data-time="${id}">${label}<small>${sub}</small></button>`).join('');
   document.querySelectorAll('#timeChips button').forEach(b => b.onclick = () => { cfg.time = b.dataset.time; updateSetup(); });

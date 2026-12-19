@@ -122,7 +122,6 @@
       <div id="setup">
         <div class="subtabs setup-tabs" id="engineSeg">
           <button data-tab="bot">Boti</button>
-          <button data-tab="coach">Trenér</button>
           <button data-tab="stockfish">Stockfish</button>
           <button data-tab="online">Online</button>
           <button data-tab="human">Dva hráči</button>
@@ -140,6 +139,7 @@
           <input type="range" id="level" min="0" max="3" step="1">
         </div>
 
+        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>S trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
         <h3 id="colorLabel">Hraju za</h3>
         <div class="seg colors" id="colorSeg">
           <button data-color="w" title="Bílé"><span class="ck w"></span></button>
