@@ -297,8 +297,36 @@ function think(fen, level, maxTime) {
   if (!completed) return root[0];
   const best = Math.max(...completed.map(x => x.s));
   const margin = best > MATE - 1000 ? 0 : L.margin;
+  if (L.style && L.style !== 'balanced' && best <= MATE - 1000) return styled(completed, best, margin, L.style);
   const cands = completed.filter(x => x.s >= best - margin);
   return cands[(Math.random() * cands.length) | 0].m;
+}
+
+// Styl hry: z tahů, které jsou skoro stejně dobré (do margin + 35 cp), vybere ten, který sedí povaze bota
+const dist = (a, b) => Math.max(Math.abs((a >> 4) - (b >> 4)), Math.abs((a & 7) - (b & 7)));
+function styleBonus(m, st) {
+  const me = side, fwd = me === 0 ? (m.to >> 4) - (m.from >> 4) : (m.from >> 4) - (m.to >> 4);
+  const t = bd[m.from] & 7, capV = m.cap ? VAL[m.cap & 7] : 0;
+  const enemyK = kings[me ? 0 : 1], myK = kings[me];
+  make(m); const chk = inCheck(); unmake();
+  const f = m.to & 7, r = m.to >> 4, center = 3.5 - Math.max(Math.abs(f - 3.5), Math.abs(r - 3.5));
+  switch (st) {
+    case 'aggressive': return (chk ? 45 : 0) + capV * 0.08 + fwd * 8 + (7 - dist(m.to, enemyK)) * 6 + (t === Q && fwd > 0 ? 10 : 0);
+    case 'defensive': return -Math.max(0, fwd) * 6 + (7 - dist(m.to, myK)) * 6 + (m.cap ? 15 : 0) + (m.flag >= 4 ? 40 : 0) - (t === P && dist(m.from, myK) <= 1 ? 25 : 0);
+    case 'positional': return center * 6 + (t === N || t === B ? ((m.from >> 4) === (me ? 7 : 0) ? 20 : 0) : 0) + (m.flag >= 4 ? 30 : 0) + (t === Q && hist.length < 20 ? -20 : 0);
+    case 'tactical': return (chk ? 30 : 0) + capV * 0.12 + (m.promo ? 50 : 0);
+    case 'chaotic': return Math.random() * 120 + (t === K ? 15 : 0) + (t === P && (m.to & 7) % 7 === 0 ? 20 : 0);
+  }
+  return 0;
+}
+function styled(completed, best, margin, st) {
+  const cands = completed.filter(x => x.s >= best - margin - (st === 'chaotic' ? 90 : 35));
+  let pick = cands[0], top = -INF;
+  for (const c of cands) {
+    const v = c.s + styleBonus(c.m, st) + Math.random() * (margin * 0.6 + 8);
+    if (v > top) { top = v; pick = c; }
+  }
+  return pick.m;
 }
 
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function') {

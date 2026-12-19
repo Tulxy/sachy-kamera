@@ -56,7 +56,7 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 - **Hra s trenérem:** trenér komentuje každý tvůj tah, upozorní, co soupeř hrozí, poradí lepší tah,
   dá nápovědu (nejdřív jakou figurkou, pak přesný tah) a po chybě nabídne vzít tah zpět.
 - **Emoji reakce** v online partii (👍 👏 😂 😮 🔥 🤝 …) – soupeři se ukážou u jeho jména.
-- Soupeř: **16 botů** s vlastní povahou (~250–3000 Elo, od Pepíka po Titána) nebo **Stockfish** (8 úrovní)
+- Soupeř: **16 botů** s vlastním avatarem, stylem hry (útočný, obranný, poziční, taktik, chaotický) a hláškami (~250–3000 Elo, od Pepíka po Titána); u každého bilance, korunka za první výhru a hvězdičky (★ výhra, ★★ bez nápovědy, ★★★ navíc bez vracení tahů) nebo **Stockfish** (8 úrovní)
 - **Dva hráči:** hrajete spolu na skutečné šachovnici (nebo na obrazovce), aplikace jen zapisuje tahy obou,
   hlídá šachové hodiny a ukazuje hodnocení pozice; volitelně i nejlepší tah
 - **Rozbor partie** (po skončení hry, ve hře dvou hráčů kdykoliv): přesnost obou hráčů, graf hodnocení,

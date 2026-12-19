@@ -710,3 +710,24 @@ dialog.sheet::backdrop { background: rgba(10,10,9,.55); backdrop-filter: blur(4p
 #candidates.fix { background: var(--panel2); border-radius: 10px; padding: 8px 10px; }
 #candidates.fix .t { font-weight: 600; color: #d6d4cf; }
 #candidates.fix .btn { padding: 6px 10px; font-size: 13px; }
+
+/* --- boti: avatary, korunky, hvězdičky --- */
+.bot-av { overflow: hidden; background: var(--c); }
+.bot-av svg { width: 100%; height: 100%; display: block; }
+.bot-card { position: relative; }
+.bot-card.beaten { background: #2b2a20; }
+.bc-crown { position: absolute; top: 2px; right: 3px; width: 16px; height: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.bc-crown svg, .bh-crown svg { width: 100%; height: 100%; display: block; }
+.bh-crown { display: inline-block; width: 18px; height: 18px; vertical-align: -2px; margin-left: 6px; }
+.bh-style { color: var(--accent); }
+.bh-rec { margin-top: 6px; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bh-rec b { color: #e8e6e3; }
+.stars { letter-spacing: 1px; font-size: 13px; line-height: 1; }
+.stars i { font-style: normal; color: #4a4844; }
+.stars i.on { color: #ffc83d; text-shadow: 0 0 6px rgba(255,200,61,.4); }
+.bot-card .stars { font-size: 10px; }
+.res-bot { display: flex; gap: 12px; align-items: center; text-align: left; }
+.res-bot > .bot-av { width: 48px; height: 48px; border-radius: 12px; flex: none; }
+.res-bot svg:not(.bot-av svg) { width: 18px; height: 18px; vertical-align: -3px; }
+.res-bot .stars { font-size: 20px; }
+.res-bot small { color: var(--muted); }

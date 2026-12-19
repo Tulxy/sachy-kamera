@@ -434,7 +434,7 @@ function startGame() {
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
     pending: null, lastMove: null, selected: null, arrows: [], saved: null,
-    coach: !!cfg.coach && isBotEngine(cfg.engine),
+    coach: !!cfg.coach && isBotEngine(cfg.engine), helped: !!cfg.coach && isBotEngine(cfg.engine), undid: false, botTalk: -9,
   });
   G.reqId++;
   clearCandidates();
@@ -508,7 +508,9 @@ async function engineTurn() {
   if (id !== G.reqId || G.phase !== 'thinking' || !move) return;
   clockStop(true);
   let mv;
-  try { mv = new Chess(fen).move(move); } catch { setStatus('Engine vrátil neplatný tah', '', true); return; }
+  const after = new Chess(fen);
+  try { mv = after.move(move); } catch { setStatus('Engine vrátil neplatný tah', '', true); return; }
+  botReact(mv, after.fen());
   if (G.mode === 'screen') { commitEngineMove(mv); return; }
   G.pending = mv;
   setPhase('execute');
@@ -591,6 +593,7 @@ function endGame(title, sub) {
   $('resultRematch').hidden = true;
   $('resultRating').hidden = true;
   recordGame(title, sub);
+  if (G.engine === 'bot' && title !== 'Partie zrušena') botResult(title);
   if (G.engine === 'bot' && title !== 'Partie zrušena') { const b = ENGINES.bot.levels[G.level]; botSay(title === 'Výhra!' ? b?.lose : title === 'Prohra' ? b?.win : 'Remíza! Vyrovnaná partie.'); }
   if (title === 'Výhra!') { tone(523, 0.15); tone(659, 0.15, 'triangle', 0.15, 0.12); tone(784, 0.3, 'triangle', 0.15, 0.24); }
   else tone(300, 0.3, 'triangle', 0.15);
@@ -609,7 +612,7 @@ function undo() {
   const g = G.chess;
   if (!(inGame() || G.phase === 'over') || !g.history().length) return;
   G.reqId++;
-  G.pending = null; G.selected = null;
+  G.pending = null; G.selected = null; G.undid = true;
   clearCandidates();
   $('result').hidden = true;
   clockStop(false);
@@ -1020,7 +1023,8 @@ function renderLive() {
   placeMark();
   drawMoveList();
   if (COACH.hintFen !== G.chess.fen()) { COACH.arrow = false; COACH.hintText = null; }
-  if (G.phase === 'player' && liveOn() && !COACH.arrow) { G.arrows = cfg.hint && e?.best ? [uciArrow(e.best)] : []; drawArrow(); }
+  if (G.phase === 'player' && liveOn() && !COACH.arrow) { G.arrows = cfg.hint && e?.best ? [uciArrow(e.best)] : [];
+    if (G.arrows.length) G.helped = true; drawArrow(); }
   renderCoach();
 }
 // značka hodnocení tahu na poli, kam se táhlo (jako na chess.com)
@@ -2344,6 +2348,7 @@ async function coachHint() {
   const fen = G.chess.fen();
   if (COACH.hintFen !== fen) { COACH.hintFen = fen; COACH.hintLevel = 0; }
   COACH.hintLevel++;
+  G.helped = true;
   COACH.hintText = '<span class="spinner sm"></span> Přemýšlím…';
   renderCoach();
   try {
@@ -2505,17 +2510,106 @@ function renderHomeFriends() {
 
 // ================================================================ boti
 const isBotEngine = e => ['bot', 'builtin', 'stockfish'].includes(e);
-const botAvatar = b => `<span class="bot-av" style="--c:${b.color}">${esc(b.name[0])}</span>`;
+// Kreslený avatar bota (vlastní SVG, žádné cizí obrázky)
+function botFace(b) {
+  const f = b.face || {}, c = b.color;
+  if (f.robot) return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${c}"/><line x1="32" y1="6" x2="32" y2="14" stroke="#2a2a2a" stroke-width="3"/><circle cx="32" cy="6" r="4" fill="#ffd166"/>
+    <rect x="12" y="14" width="40" height="36" rx="9" fill="#cfd6df" stroke="#2a2a2a" stroke-width="2.5"/><rect x="17" y="22" width="30" height="12" rx="6" fill="#1b1f27"/>
+    <circle cx="25" cy="28" r="3.5" fill="#ff4d5e"/><circle cx="39" cy="28" r="3.5" fill="#ff4d5e"/><rect x="22" y="40" width="20" height="4" rx="2" fill="#2a2a2a"/>
+    <rect x="7" y="26" width="5" height="12" rx="2" fill="#9aa3ad"/><rect x="52" y="26" width="5" height="12" rx="2" fill="#9aa3ad"/></svg>`;
+  const sk = f.skin, hc = f.hc;
+  const back = { long: `<path d="M14 30 Q12 58 22 60 L42 60 Q52 58 50 30 Z" fill="${hc}"/>`, bob: `<path d="M15 28 Q13 48 20 50 L44 50 Q51 48 49 28 Z" fill="${hc}"/>` }[f.hair] || '';
+  const top = {
+    short: `<path d="M18 26 Q18 12 32 12 Q46 12 46 26 Q42 19 32 19 Q22 19 18 26 Z" fill="${hc}"/>`,
+    spiky: `<path d="M17 27 L19 15 L24 19 L27 10 L32 17 L37 9 L40 18 L46 13 L47 27 Q40 19 32 20 Q23 19 17 27 Z" fill="${hc}"/>`,
+    long: `<path d="M17 30 Q16 12 32 12 Q48 12 47 30 Q44 20 32 20 Q22 20 17 30 Z" fill="${hc}"/>`,
+    bob: `<path d="M16 30 Q15 12 32 12 Q49 12 48 30 Q40 22 26 21 Q20 23 16 30 Z" fill="${hc}"/>`,
+    bun: `<circle cx="32" cy="9" r="6" fill="${hc}"/><path d="M18 27 Q18 13 32 13 Q46 13 46 27 Q41 19 32 19 Q23 19 18 27 Z" fill="${hc}"/>`,
+    curly: `<g fill="${hc}"><circle cx="20" cy="22" r="6"/><circle cx="26" cy="15" r="7"/><circle cx="35" cy="13" r="7"/><circle cx="43" cy="18" r="6"/><circle cx="46" cy="26" r="5"/><circle cx="18" cy="29" r="4.5"/></g>`,
+    side: `<path d="M17 30 Q16 20 22 18 L22 26 Z M47 30 Q48 20 42 18 L42 26 Z" fill="${hc}"/>`,
+    bald: `<path d="M17 31 Q17 25 20 23 L20 31 Z M47 31 Q47 25 44 23 L44 31 Z" fill="${hc}"/>`,
+    cap: `<path d="M18 26 Q18 11 32 11 Q46 11 46 26 Z" fill="${f.cap}"/><path d="M30 24 L54 24 Q54 28 46 28 L30 28 Z" fill="${f.cap}"/><path d="M18 27 Q19 30 21 31 L21 26 Z" fill="${hc}"/>`,
+  }[f.hair] || '';
+  const extra = {
+    bow: `<path d="M42 12 L50 7 L50 17 Z M42 12 L34 7 L34 17 Z" fill="#ff5c8a"/><circle cx="42" cy="12" r="2.5" fill="#d63a6a"/>`,
+    headband: `<rect x="17" y="21" width="30" height="4" rx="2" fill="#ff5c5c"/>`,
+    freckles: `<g fill="#c8875a"><circle cx="23" cy="37" r="1"/><circle cx="26" cy="38.5" r="1"/><circle cx="38" cy="38.5" r="1"/><circle cx="41" cy="37" r="1"/></g>`,
+    mortar: `<path d="M14 13 L32 6 L50 13 L32 20 Z" fill="#222"/><rect x="24" y="14" width="16" height="6" fill="#222"/><path d="M48 13 L48 22" stroke="#ffd166" stroke-width="1.5"/><circle cx="48" cy="23" r="1.8" fill="#ffd166"/>`,
+  }[f.extra] || '';
+  const beard = f.beard ? (f.stubble ? `<path d="M20 38 Q22 52 32 53 Q42 52 44 38 Q40 46 32 46 Q24 46 20 38 Z" fill="${f.beard}" opacity=".45"/>`
+    : `<path d="M19 36 Q20 55 32 56 Q44 55 45 36 Q41 46 32 46 Q23 46 19 36 Z" fill="${f.beard}"/>`) : '';
+  const glasses = f.glasses ? `<g fill="none" stroke="#222" stroke-width="1.8"><circle cx="25.5" cy="32" r="5"/><circle cx="38.5" cy="32" r="5"/><path d="M30.5 32 L33.5 32"/></g>` : '';
+  return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${c}"/>${back}<rect x="27" y="46" width="10" height="8" fill="${sk}"/>
+    <path d="M10 64 Q12 52 32 52 Q52 52 54 64 Z" fill="rgba(0,0,0,.25)"/><ellipse cx="32" cy="33" rx="15" ry="17" fill="${sk}"/>
+    <ellipse cx="17" cy="34" rx="2.5" ry="3.5" fill="${sk}"/><ellipse cx="47" cy="34" rx="2.5" ry="3.5" fill="${sk}"/>
+    ${top}<circle cx="25.5" cy="32" r="2" fill="#222"/><circle cx="38.5" cy="32" r="2" fill="#222"/>
+    <path d="M23 27 Q25.5 25.5 28 27 M36 27 Q38.5 25.5 41 27" stroke="#3a2a20" stroke-width="1.3" fill="none"/>
+    <circle cx="22" cy="39" r="2.6" fill="#ff8a8a" opacity=".35"/><circle cx="42" cy="39" r="2.6" fill="#ff8a8a" opacity=".35"/>
+    ${beard}<path d="M27 42 Q32 46 37 42" stroke="#7a3b2e" stroke-width="2" fill="none" stroke-linecap="round"/>${glasses}${extra}</svg>`;
+}
+const botAvatar = b => `<span class="bot-av" style="--c:${b.color}">${botFace(b)}</span>`;
+const STYLE_NAME = { aggressive: 'Útočný', defensive: 'Obranný', positional: 'Poziční', tactical: 'Taktik', chaotic: 'Chaotický', balanced: 'Univerzální' };
+const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#ffc83d" stroke="#8a6200" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+// bilance proti botům (v tomto zařízení): { [index]: { w, l, d, stars } }
+const BOTREC = JSON.parse(localStorage.getItem('sachy.bots') || '{}');
+const botRec = i => BOTREC[i] || { w: 0, l: 0, d: 0, stars: 0 };
+const starsHtml = (n, max = 3) => `<span class="stars">${[...Array(max)].map((_, k) => `<i class="${k < n ? 'on' : ''}">★</i>`).join('')}</span>`;
 function renderBots() {
-  const list = ENGINES.bot.levels, sel = list[cfg.levels.bot] ? cfg.levels.bot : 0, b = list[sel];
-  $('botHero').innerHTML = `${botAvatar(b)}<div class="bh-info"><div class="bh-name">${esc(b.name)} <span class="bh-elo">${b.elo}</span></div>
-    <div class="bh-tier">${esc(b.tier)}</div><div class="bh-about">${esc(b.about)}</div></div>`;
+  const list = ENGINES.bot.levels, sel = list[cfg.levels.bot] ? cfg.levels.bot : 0, b = list[sel], r = botRec(sel);
+  const games = r.w + r.l + r.d;
+  $('botHero').innerHTML = `${botAvatar(b)}<div class="bh-info"><div class="bh-name">${esc(b.name)} <span class="bh-elo">${b.elo}</span>${r.w ? `<span class="bh-crown" title="Poražen">${CROWN}</span>` : ''}</div>
+    <div class="bh-tier">${esc(b.tier)} · <span class="bh-style">${STYLE_NAME[b.style] || ''}</span></div><div class="bh-about">${esc(b.about)}</div>
+    <div class="bh-rec">${games ? `<b>${r.w}</b> výher · <b>${r.l}</b> proher · <b>${r.d}</b> remíz` : 'Zatím jste spolu nehráli'}
+      <span title="★ výhra · ★★ výhra bez nápovědy · ★★★ navíc bez vracení tahů">${starsHtml(r.stars)}</span></div></div>`;
   let html = '', tier = '';
   list.forEach((x, i) => {
     if (x.tier !== tier) { tier = x.tier; html += `<div class="bot-tier">${esc(tier)}</div>`; }
-    html += `<button type="button" class="bot-card ${i === sel ? 'on' : ''}" data-bot="${i}" title="${esc(x.name)} ${x.elo}">${botAvatar(x)}<small>${esc(x.name)}</small><i>${x.elo.replace('~', '')}</i></button>`;
+    const xr = botRec(i);
+    html += `<button type="button" class="bot-card ${i === sel ? 'on' : ''} ${xr.w ? 'beaten' : ''}" data-bot="${i}" title="${esc(x.name)} ${x.elo}">
+      ${xr.w ? `<span class="bc-crown">${CROWN}</span>` : ''}${botAvatar(x)}<small>${esc(x.name)}</small><i>${x.elo.replace('~', '')}</i>${xr.stars ? starsHtml(xr.stars) : ''}</button>`;
   });
   $('botList').innerHTML = html;
+}
+// materiál z pohledu bota (z FEN), podle něj bot pozná chybu soupeře nebo svou ztrátu
+function botBalance(fen) {
+  const V = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  let s = 0;
+  for (const ch of fen.split(' ')[0]) {
+    const v = V[ch.toLowerCase()]; if (!v) continue;
+    s += (ch === ch.toUpperCase() ? 'w' : 'b') === G.player ? -v : v;
+  }
+  return s;
+}
+// po tahu bota: komentář k výměně za poslední dva půltahy, jinak občas k šachu
+function botReact(mv, afterFen) {
+  if (G.engine !== 'bot') return;
+  const b = ENGINES.bot.levels[G.level], last = G.chess.history({ verbose: true }).at(-1);
+  if (!b || !last) return;
+  const d = botBalance(afterFen) - botBalance(last.before), ply = G.chess.history().length;
+  if (d >= 2) botSay(b.oops);
+  else if (d <= -2) botSay(b.hurt);
+  else if (mv.san.includes('+') && ply - (G.botTalk || -9) > 6 && Math.random() < 0.6) botSay(b.check);
+  else return;
+  G.botTalk = ply;
+}
+// zápis výsledku proti botovi + hvězdičky (★ výhra, ★★ bez nápovědy, ★★★ navíc bez vracení)
+function botResult(title) {
+  const i = G.level, b = ENGINES.bot.levels[i];
+  if (!b || G.chess.history().length < 2) return;
+  const r = botRec(i), firstWin = !r.w;
+  let stars = 0;
+  if (title === 'Výhra!') { r.w++; stars = 1 + (!G.helped) + (!G.helped && !G.undid); }
+  else if (title === 'Prohra') r.l++; else r.d++;
+  const record = stars > r.stars;
+  r.stars = Math.max(r.stars, stars);
+  BOTREC[i] = r;
+  localStorage.setItem('sachy.bots', JSON.stringify(BOTREC));
+  if (!stars) return;
+  const why = stars === 3 ? 'bez nápovědy a bez vracení tahů' : stars === 2 ? 'bez nápovědy' : 's nápovědou – zkus to i bez ní';
+  const el = $('resultRating');
+  el.innerHTML = `<div class="res-bot">${botAvatar(b)}<div>${firstWin ? `${CROWN} <b>První výhra – ${esc(b.name)}!</b>` : `<b>Výhra – ${esc(b.name)}</b>`}
+    <div>${starsHtml(stars)} <small>${why}${record && !firstWin ? ' · nový rekord' : ''}</small></div></div></div>`;
+  el.hidden = false;
 }
 // bot promluví v bublině u své lišty
 function botSay(text) {
