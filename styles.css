@@ -1159,3 +1159,21 @@ a, .card-head a { color: var(--accent); }
 #freeBox, #triBox { margin-top: 14px; }
 #freeBox .btn.big, #triBox .btn.big { width: 100%; }
 #freeBox .pgn-import { margin-top: 14px; }
+
+/* analýza: záložky Tahy / Nejlepší tahy / Převaha */
+.live-tabs { margin: 2px 0 10px; }
+.top-moves { display: flex; flex-direction: column; gap: 4px; }
+.top-row { display: grid; grid-template-columns: 18px auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: baseline; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 7px 8px; color: inherit; cursor: pointer; }
+.top-row:hover { background: #2c2c2c; }
+.top-row.on { border-color: #4a4a4a; background: #2c2c2c; }
+.top-n { color: var(--muted); font-size: 12px; font-weight: 700; }
+.top-ev { justify-self: end; font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+.top-ev.w { background: #e8e8e8; color: #222; }
+.top-ev.b { background: #111; color: #eee; }
+.top-line { grid-column: 2 / 4; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.top-line i { font-style: normal; }
+.top-note { margin: 6px 2px 0; }
+.adv-words { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; font-size: 14px; }
+.adv-words .muted { font-size: 12px; }
+.adv-graph { width: 100%; height: 90px; display: block; border-radius: 6px; }

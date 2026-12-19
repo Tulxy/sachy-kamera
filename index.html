@@ -220,7 +220,10 @@
         <div id="reactBox" class="react-box" hidden></div>
         <div id="liveBox" class="livebox" hidden>
           <div class="live-head"><span class="live-title">Analýza</span><span class="live-eval" id="liveEval">…</span></div>
+          <div class="rv-tabs live-tabs" id="liveTabs"><button data-lt="moves">Tahy</button><button data-lt="top">Nejlepší tahy</button><button data-lt="adv">Převaha</button></div>
           <div id="liveBody"></div>
+          <div id="liveTop" class="top-moves" hidden></div>
+          <div id="liveAdv" hidden><div class="adv-words" id="liveAdvTxt"></div><svg id="liveGraph" class="adv-graph" viewBox="0 0 400 100" preserveAspectRatio="none"></svg></div>
           <label class="toggle" id="hintRow" hidden><input type="checkbox" id="optHint"><span></span>Ukazovat šipkou nejlepší tah</label>
         </div>
         <label class="toggle" id="liveRow" hidden><input type="checkbox" id="optLive2"><span></span>Analýza během hry</label>
@@ -271,11 +274,12 @@
         <div class="rv-graph-wrap"><svg id="rvGraph" viewBox="0 0 400 100" preserveAspectRatio="none"></svg><div class="rv-tip" id="rvTip" hidden></div></div>
         <div class="rv-comment" id="rvComment"></div>
         <div class="rv-tabs" id="rvTabs">
-          <button data-rvt="moves" class="on">Tahy</button><button data-rvt="sum">Přehled</button>
+          <button data-rvt="moves" class="on">Tahy</button><button data-rvt="top">Nejlepší tahy</button><button data-rvt="sum">Přehled</button>
           <span class="grow"></span>
           <button class="rv-err" id="rvErrPrev" title="Předchozí chyba">‹ chyba</button><button class="rv-err" id="rvErrNext" title="Další chyba">chyba ›</button>
         </div>
         <div id="rvPaneMoves" class="rv-pane"><div class="moves" id="rvMoves"></div></div>
+        <div id="rvPaneTop" class="rv-pane top-moves" hidden></div>
         <div id="rvPaneSum" class="rv-pane" hidden>
           <table class="rv-counts" id="rvCounts"></table>
           <div class="rv-sub">Přesnost podle fáze partie</div>

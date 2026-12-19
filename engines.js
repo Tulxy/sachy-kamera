@@ -241,6 +241,33 @@ class StockfishEngine {
     this.queue = p.catch(() => {});
     return p;
   }
+
+  // Několik nejlepších tahů v pozici seřazených podle síly (MultiPV), skóre z pohledu strany na tahu
+  topMoves(fen, { n = 5, depth = 14, time = 900 } = {}) {
+    const run = async () => {
+      await this.init();
+      const pv = {};
+      const onInfo = l => {
+        const m = l.match(/ score (cp|mate) (-?\d+)/), pvm = l.match(/ pv (.+)$/);
+        if (!l.startsWith('info') || !m || !pvm || / (upper|lower)bound/.test(l)) return;
+        const k = +(l.match(/ multipv (\d+)/)?.[1] || 1);
+        const line = pvm[1].trim().split(/\s+/).slice(0, 8);
+        pv[k] = { uci: line[0], line, cp: m[1] === 'cp' ? +m[2] : 0, mate: m[1] === 'mate' ? +m[2] : null };
+      };
+      this.listeners.push(onInfo);
+      this.send('setoption name Skill Level value 20');
+      this.send(`setoption name MultiPV value ${n}`);
+      this.send(`position fen ${fen}`);
+      this.send(`go depth ${depth} movetime ${time}`);
+      await this.waitFor(l => l.startsWith('bestmove'));
+      this.listeners.splice(this.listeners.indexOf(onInfo), 1);
+      this.send('setoption name MultiPV value 1');
+      return Object.keys(pv).sort((a, b) => a - b).map(k => pv[k]);
+    };
+    const p = this.queue.then(run);
+    this.queue = p.catch(() => {});
+    return p;
+  }
 }
 
 const instances = {};

@@ -15,7 +15,7 @@ const FILES = 'abcdefgh';
 // ================================================================ konfigurace
 const PIECE_CDN = 'https://cdn.jsdelivr.net/gh/lichess-org/lila@master/public/piece/';
 const PIECE_SETS = [
-  ['cburnett', 'Klasické'], ['merida', 'Merida'], ['alpha', 'Alpha'], ['california', 'California'],
+  ['kreslene', 'Kreslené'], ['cburnett', 'Klasické'], ['merida', 'Merida'], ['alpha', 'Alpha'], ['california', 'California'],
   ['staunty', 'Staunty'], ['maestro', 'Maestro'], ['cardinal', 'Cardinal'], ['chessnut', 'Chessnut'],
   ['companion', 'Companion'], ['fresca', 'Fresca'], ['gioco', 'Gioco'], ['governor', 'Governor'], ['tatiana', 'Tatiana'],
   ['leipzig', 'Leipzig'], ['kosal', 'Kosal'], ['icpieces', 'IC'], ['riohacha', 'Riohacha'], ['pirouetti', 'Pirouetti'],
@@ -108,7 +108,8 @@ const inGame = () => ['player', 'thinking', 'execute'].includes(G.phase);
 const opp = c => (c === 'w' ? 'b' : 'w');
 const czSan = san => san.replace(/[NBRQK]/g, c => ({ N: 'J', B: 'S', R: 'V', Q: 'D', K: 'K' }[c]));
 const moveObj = m => (m.promotion ? { from: m.from, to: m.to, promotion: m.promotion } : { from: m.from, to: m.to });
-const pieceUrl = (c, t, set = cfg.pieces) => `${PIECE_CDN}${set === 'unicode' ? 'cburnett' : set}/${c}${t.toUpperCase()}.svg`;
+const LOCAL_PIECES = ['kreslene'];   // sady figurek uložené přímo v aplikaci
+const pieceUrl = (c, t, set = cfg.pieces) => LOCAL_PIECES.includes(set) ? `pieces/${set}/${c}${t.toUpperCase()}.png` : `${PIECE_CDN}${set === 'unicode' ? 'cburnett' : set}/${c}${t.toUpperCase()}.svg`;
 
 // ================================================================ zvuk a hlas
 let actx;
@@ -1197,8 +1198,50 @@ function liveAnalysis() {
     }
   })();
 }
+// ---------------------------------------------------------------- nejlepší tahy v pozici (žebříček)
+const TOP = new Map();   // fen → seznam tahů (skóre z pohledu bílého)
+let topTok = 0;
+function topMovesFen(fen) {
+  if (!TOP.has(fen)) TOP.set(fen, getEngine('analysis').topMoves(fen, { n: 5, depth: 15, time: 1000 }).then(list => {
+    const s = fen.split(' ')[1] === 'w' ? 1 : -1;
+    return list.map(m => ({ ...m, cp: s * m.cp, mate: m.mate == null ? null : s * m.mate }));
+  }).catch(err => { TOP.delete(fen); throw err; }));
+  return TOP.get(fen);
+}
+async function renderTopMoves(el, fen) {
+  const g = new Chess(fen), tok = ++topTok;
+  if (g.isGameOver()) { el.innerHTML = '<p class="muted small">Partie skončila, v pozici už není tah.</p>'; return; }
+  el.innerHTML = '<p class="muted small"><span class="spinner sm"></span> Hledám nejlepší tahy…</p>';
+  let list;
+  try { list = await topMovesFen(fen); } catch { if (tok === topTok) el.innerHTML = '<p class="muted small">Stockfish se nepodařilo načíst.</p>'; return; }
+  if (tok !== topTok) return;
+  el.innerHTML = list.map((m, i) => {
+    const mv = uciToSan(fen, m.uci), v = evCp(m);
+    return mv ? `<button class="top-row" data-uci="${m.uci}"><span class="top-n">${i + 1}</span><b>${czSan(mv.san)}</b>`
+      + `<span class="top-ev ${v >= 0 ? 'w' : 'b'}">${fmtEval(m)}</span><span class="top-line">${sanLine(fen, m.line, 6)}</span></button>` : '';
+  }).join('') + '<p class="muted small top-note">Klikni na tah a ukáže se šipkou na desce.</p>';
+}
+function topClick(e, fen) {
+  const b = e.target.closest('[data-uci]');
+  if (!b || G.chess.fen() !== fen) return;
+  e.currentTarget.querySelectorAll('.top-row').forEach(x => x.classList.toggle('on', x === b));
+  G.arrows = [uciArrow(b.dataset.uci)]; drawArrow();
+}
+$('liveTop').onclick = e => topClick(e, LA.fens.at(-1));
+$('rvPaneTop').onclick = e => topClick(e, RV.fens[RV.idx]);
+document.querySelectorAll('#liveTabs [data-lt]').forEach(b => b.onclick = () => { cfg.liveTab = b.dataset.lt; save(); renderLive(); });
+
 function renderLive() {
   const n = LA.fens.length - 1, e = LA.evals[n];
+  const tab = cfg.liveTab || 'moves';
+  document.querySelectorAll('#liveTabs [data-lt]').forEach(b => b.classList.toggle('on', b.dataset.lt === tab));
+  $('liveBody').hidden = tab !== 'moves'; $('liveTop').hidden = tab !== 'top'; $('liveAdv').hidden = tab !== 'adv';
+  if (tab === 'top' && $('liveTop').dataset.fen !== LA.fens[n]) { $('liveTop').dataset.fen = LA.fens[n]; renderTopMoves($('liveTop'), LA.fens[n]); }
+  if (tab === 'adv') {
+    $('liveGraph').innerHTML = evalGraphSvg(LA, n);
+    const w = e ? Math.round(winPct(evCp(e))) : null;
+    $('liveAdvTxt').innerHTML = e ? `<b>${evalWords(e)}</b><span class="muted">Šance na výhru: bílý ${w} % · černý ${100 - w} %</span>` : '<span class="spinner sm"></span> Počítám…';
+  }
   if (e) renderEvalBar(e);
   $('liveEval').textContent = e ? fmtEval(e) : '…';
   $('liveEval').className = 'live-eval ' + (!e ? '' : evCp(e) >= 0 ? 'w' : 'b');
@@ -1450,24 +1493,26 @@ function rvProgress(f) {
   $('rvProgress').textContent = f >= 1 ? `Hotovo · ${{ fast: 'rychlý', std: 'standardní', deep: 'hloubkový' }[cfg.rvDepth]} rozbor` : `Analyzuji… ${Math.round(f * 100)} %`;
 }
 
-function renderGraph() {
-  const n = RV.fens.length - 1, W = 400, H = 100;
+function renderGraph() { $('rvGraph').innerHTML = evalGraphSvg(RV, RV.idx); }
+// graf převahy (bílá plocha = bílý vede); S = RV nebo LA, idx = zvýrazněný tah
+function evalGraphSvg(S, idx) {
+  const n = S.fens.length - 1, W = 400, H = 100;
   const x = i => (n ? (i / n) * W : 0), y = e => H - winPct(evCp(e)) / 100 * H;
   let d = `M0,${H / 2}`, line = '', last = 0;
-  for (let i = 0; i <= n && RV.evals[i]; i++) { d += ` L${x(i).toFixed(1)},${y(RV.evals[i]).toFixed(1)}`; line += `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(RV.evals[i]).toFixed(1)} `; last = i; }
+  for (let i = 0; i <= n && S.evals[i]; i++) { d += ` L${x(i).toFixed(1)},${y(S.evals[i]).toFixed(1)}`; line += `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(S.evals[i]).toFixed(1)} `; last = i; }
   d += ` L${x(last)},${H} L0,${H} Z`;
   const col = { inaccuracy: '#f0c03a', mistake: '#f09a3a', blunder: '#e5484d', brilliant: '#26c2b9', great: '#6aa4d8', tricky: '#b47ad6' };
   let dots = '';
   for (let i = 1; i <= n; i++) {
-    const r = classify(i);
-    if (r && col[r.cls]) dots += `<circle cx="${x(i)}" cy="${y(RV.evals[i])}" r="3.2" fill="${col[r.cls]}" stroke="#1a1a1a" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    const r = S.evals[i] && S.evals[i - 1] ? classify(i, S) : null;
+    if (r && col[r.cls]) dots += `<circle cx="${x(i)}" cy="${y(S.evals[i])}" r="3.2" fill="${col[r.cls]}" stroke="#1a1a1a" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   }
-  const cur = RV.evals[RV.idx] ? `<circle cx="${x(RV.idx)}" cy="${y(RV.evals[RV.idx])}" r="4.5" fill="#f5c518" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '';
-  $('rvGraph').innerHTML = `<defs><linearGradient id="rvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#d6d6d6"/></linearGradient></defs>
+  const cur = S.evals[idx] ? `<circle cx="${x(idx)}" cy="${y(S.evals[idx])}" r="4.5" fill="#f5c518" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '';
+  return `<defs><linearGradient id="rvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#d6d6d6"/></linearGradient></defs>
     <rect width="${W}" height="${H}" fill="#222222"/><path d="${d}" fill="url(#rvg)"/>
     <path d="${line}" fill="none" stroke="#8f8f8f" stroke-width="1" vector-effect="non-scaling-stroke"/>
     <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#6e6e6e" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
-    <line x1="${x(RV.idx)}" y1="0" x2="${x(RV.idx)}" y2="${H}" stroke="#f5c518" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}${cur}`;
+    <line x1="${x(idx)}" y1="0" x2="${x(idx)}" y2="${H}" stroke="#f5c518" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}${cur}`;
 }
 
 function renderReviewMoves() {
@@ -1499,6 +1544,7 @@ function rvGo(i) {
   G.noAnim = true;
   render();
   renderEvalBar(e);
+  if (!$('rvPaneTop').hidden) renderTopMoves($('rvPaneTop'), RV.fens[k]);
   let html = '<div class="rvc-main"><div class="rvc-ico"></div><div><b>Výchozí pozice</b>';
   if (k) {
     const m = RV.moves[k - 1];
@@ -1557,6 +1603,8 @@ $('rvErrNext').onclick = () => rvJump(1);
 document.querySelectorAll('#rvTabs [data-rvt]').forEach(b => b.onclick = () => {
   document.querySelectorAll('#rvTabs [data-rvt]').forEach(x => x.classList.toggle('on', x === b));
   $('rvPaneMoves').hidden = b.dataset.rvt !== 'moves'; $('rvPaneSum').hidden = b.dataset.rvt !== 'sum';
+  $('rvPaneTop').hidden = b.dataset.rvt !== 'top';
+  if (b.dataset.rvt === 'top') renderTopMoves($('rvPaneTop'), RV.fens[RV.idx]);
 });
 $('rvDepth').onchange = e => { cfg.rvDepth = e.target.value; save(); RV.evals = RV.fens.map(f => cachedEval(f, cfg.rvDepth)); renderReviewStats(); rvGo(RV.idx); runReview(); };
 $('rvGraph').onmousemove = e => {
