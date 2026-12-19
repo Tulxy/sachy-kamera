@@ -615,6 +615,8 @@ function endGame(title, sub) {
   $('resultRating').hidden = true;
   recordGame(title, sub);
   if (G.engine === 'bot' && title !== 'Partie zrušena') botResult(title);
+  if (G.coach && title !== 'Partie zrušena' && G.chess.history().length >= 2) { EV.coach++; saveEv(); }
+  setTimeout(checkAchievements, 1500);
   if (G.engine === 'bot' && title !== 'Partie zrušena') { const b = ENGINES.bot.levels[G.level]; botSay(title === 'Výhra!' ? b?.lose : title === 'Prohra' ? b?.win : 'Remíza! Vyrovnaná partie.'); }
   if (title === 'Výhra!') { tone(523, 0.15); tone(659, 0.15, 'triangle', 0.15, 0.12); tone(784, 0.3, 'triangle', 0.15, 0.24); }
   else tone(300, 0.3, 'triangle', 0.15);
@@ -1177,6 +1179,7 @@ async function runReview() {
   }
   rvProgress(1);
   renderReviewStats();
+  achAfterReview();
   rvGo(RV.idx);
   // přesnost uložíme k partii v historii
   const id = await RV.saved;
@@ -1453,26 +1456,50 @@ function renderStats() {
   const pct = x => (n ? Math.round(x / n * 100) : 0);
   let streak = 0, best = 0;
   for (const r of [...vs].reverse()) { streak = r.player_result === 'win' ? streak + 1 : 0; best = Math.max(best, streak); }
+  let cur = 0; for (const r of vs) { if (r.player_result !== 'win') break; cur++; }
   const accs = vs.map(r => (r.color === 'w' ? r.accuracy_w : r.accuracy_b)).filter(a => a != null);
   const avgAcc = accs.length ? (accs.reduce((a, b) => a + b, 0) / accs.length).toFixed(1) : '–';
+  const avgLen = n ? Math.round(vs.reduce((a, r) => a + (r.moves || 0), 0) / n) : '–';
   const by = new Map();
   for (const r of vs) {
     const k = oppLabel(r);
-    const o = by.get(k) || { win: 0, draw: 0, loss: 0, key: r.opponent === 'online' ? 1000 : (r.opponent === 'stockfish' ? 100 : 0) + r.level };
+    const o = by.get(k) || { win: 0, draw: 0, loss: 0, r, key: r.opponent === 'online' ? 1000 : (r.opponent === 'stockfish' ? 100 : r.opponent === 'bot' ? 200 : 0) + (r.level || 0) };
     o[r.player_result]++; by.set(k, o);
   }
-  const rows = [...by.entries()].sort((a, b) => a[1].key - b[1].key).map(([k, o]) =>
-    `<tr><td>${esc(k)}</td><td><b style="color:var(--green)">${o.win}</b> / ${o.draw} / <b style="color:#f08a7e">${o.loss}</b></td></tr>`).join('');
+  const oppAv = r => {
+    if (r.opponent === 'online') return `<span class="op-av net">${ICON.globe}</span>`;
+    const b = r.opponent === 'bot' ? ENGINES.bot.levels[r.level] : ENGINES.bot.levels.find(x => x.name === r.opponent_name);
+    return b ? botAvatar(b) : `<span class="op-av">${ICON.bot}</span>`;
+  };
+  const rows = [...by.entries()].sort((a, b) => (b[1].win + b[1].draw + b[1].loss) - (a[1].win + a[1].draw + a[1].loss) || a[1].key - b[1].key).map(([k, o]) => {
+    const t = o.win + o.draw + o.loss, sc = Math.round((o.win + o.draw / 2) / t * 100);
+    return `<div class="opp-row">${oppAv(o.r)}<div class="opp-main"><div class="opp-name"><b>${esc(k)}</b><span>${t} ${t === 1 ? 'partie' : t < 5 ? 'partie' : 'partií'}</span></div>
+      <div class="wdl thin"><i class="w" style="width:${o.win / t * 100}%"></i><i class="d" style="width:${o.draw / t * 100}%"></i><i class="l" style="width:${o.loss / t * 100}%"></i></div></div>
+      <div class="opp-sc"><b>${sc} %</b><small><span class="w">${o.win}</span> / ${o.draw} / <span class="l">${o.loss}</span></small></div></div>`;
+  }).join('');
+  // prstenec výher, remíz a proher
+  const C = 2 * Math.PI * 42, seg = (v, off, col) => (v ? `<circle cx="50" cy="50" r="42" fill="none" stroke="${col}" stroke-width="11" stroke-dasharray="${v / n * C} ${C}" stroke-dashoffset="${-off / n * C}" transform="rotate(-90 50 50)"/>` : '');
+  const donut = `<svg viewBox="0 0 100 100" class="donut"><circle cx="50" cy="50" r="42" fill="none" stroke="#33312e" stroke-width="11"/>
+    ${seg(cnt.win, 0, '#81b64c')}${seg(cnt.draw, cnt.win, '#9a9792')}${seg(cnt.loss, cnt.win + cnt.draw, '#e5484d')}
+    <text x="50" y="49" text-anchor="middle" class="d-big">${pct(cnt.win)} %</text><text x="50" y="63" text-anchor="middle" class="d-small">výher</text></svg>`;
+  // přesnost posledních partií
+  const last = vs.slice(0, 20).reverse().map(r => (r.color === 'w' ? r.accuracy_w : r.accuracy_b)).filter(a => a != null);
+  const spark = last.length >= 2 ? `<svg viewBox="0 0 200 40" preserveAspectRatio="none" class="spark"><polyline fill="none" stroke="#81b64c" stroke-width="2" vector-effect="non-scaling-stroke"
+    points="${last.map((a, i) => `${(i / (last.length - 1) * 200).toFixed(1)},${(40 - a / 100 * 40).toFixed(1)}`).join(' ')}"/></svg>` : '<small class="muted">Udělej rozbor aspoň dvou partií.</small>';
   const humanN = HIST.games.length - n;
   $('stats').innerHTML = !HIST.games.length ? '<p class="muted small">Zatím žádné uložené partie. Dohraj partii a objeví se tady.</p>' : `
-    <div class="stat-grid">
-      <div class="stat"><b>${n}</b><span>${n >= 1 && n <= 4 ? 'partie' : 'partií'} (počítač + online)</span></div>
-      <div class="stat"><b>${pct(cnt.win)} %</b><span>úspěšnost</span></div>
-      <div class="stat"><b>${avgAcc}</b><span>průměrná přesnost</span></div>
+    <div class="st-top">
+      <div class="st-donut">${donut}<div class="st-legend"><span><i class="w"></i>Výhry <b>${cnt.win}</b></span><span><i class="d"></i>Remízy <b>${cnt.draw}</b></span><span><i class="l"></i>Prohry <b>${cnt.loss}</b></span></div></div>
+      <div class="st-tiles">
+        <div class="tile"><span>${ICON.play}</span><b>${n}</b><small>partií${humanN ? ` (+${humanN} dvou hráčů)` : ''}</small></div>
+        <div class="tile"><span>${ICON.flame}</span><b>${cur}</b><small>aktuální série · nejdelší ${best}</small></div>
+        <div class="tile"><span>${ICON.trophy}</span><b>${avgAcc}</b><small>průměrná přesnost</small></div>
+        <div class="tile"><span>${ICON.clock}</span><b>${avgLen}</b><small>tahů na partii</small></div>
+        <div class="tile wide"><div><small>Přesnost posledních partií</small>${spark}</div></div>
+      </div>
     </div>
-    <div class="wdl"><i class="w" style="width:${pct(cnt.win)}%"></i><i class="d" style="width:${pct(cnt.draw)}%"></i><i class="l" style="width:${pct(cnt.loss)}%"></i></div>
-    <div class="small muted">Výhry ${cnt.win} · Remízy ${cnt.draw} · Prohry ${cnt.loss} · nejdelší série výher ${best}${humanN ? ` · partií dvou hráčů ${humanN}` : ''}</div>
-    ${rows ? `<table class="opp-table"><tr><td class="muted">Soupeř</td><td class="muted">V / R / P</td></tr>${rows}</table>` : ''}`;
+    ${rows ? `<div class="st-sub">Soupeři</div><div class="opp-list">${rows}</div>` : ''}`;
+  checkAchievements();
 }
 
 const HF = { filter: 'all' };
@@ -1514,7 +1541,7 @@ async function loadHistory() {
   if (!account.currentUser() || HIST.loading) return;
   HIST.loading = true;
   if (!HIST.games.length) $('stats').innerHTML = '<p class="muted small">Načítám partie…</p>';
-  try { HIST.games = await account.listGames(); HIST.stale = false; renderStats(); renderHistory(); renderRecent(); }
+  try { HIST.games = await account.listGames(); HIST.stale = false; HIST.ready = true; renderStats(); renderHistory(); renderRecent(); }
   catch (e) { $('stats').innerHTML = `<p class="small" style="color:#f08a7e">${esc(account.errorText(e))}</p>`; }
   finally { HIST.loading = false; }
 }
@@ -1583,7 +1610,7 @@ function showAccount(user, event) {
   } else {
     socialStop();
     if (event === undefined) checkInviteLink();
-    HIST.games = []; HIST.stale = true;
+    HIST.games = []; HIST.stale = true; HIST.ready = false;
     $('stats').innerHTML = ''; $('history').innerHTML = '';
     if (authMode === 'newpass') setAuthMode('in');
   }
@@ -1958,7 +1985,7 @@ async function refreshSocial() {
     const fresh = chal.filter(c => !PL.seen.has(c.id));
     chal.forEach(c => PL.seen.add(c.id));
     if (fresh.length && PL.chal !== null) { tone(660, 0.12); tone(880, 0.16, 'triangle', 0.12, 0.12); }
-    PL.chal = chal; PL.fr = fr;
+    PL.chal = chal; PL.fr = fr; checkAchievements();
     renderChallenges(); renderFriends(); renderChallengeBar(); renderBadge();
   } catch { /* zkusí to příště */ }
 }
@@ -2089,8 +2116,8 @@ function buildChallenges() {
 // ================================================================ stránky: Domů, Hrát, Profil, Žebříčky, profil hráče
 const ROUTES = { '': 'home', hrat: 'play', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
 const VIEW_HASH = { home: '#/', play: '#/hrat', profile: '#/profil', ladder: '#/zebricky' };
-const PROF_SUB = { '': 'overview', partie: 'games', statistiky: 'stats', pratele: 'friends' };
-const PROF_HASH = { overview: '#/profil', games: '#/profil/partie', stats: '#/profil/statistiky', friends: '#/profil/pratele' };
+const PROF_SUB = { '': 'overview', partie: 'games', statistiky: 'stats', uspechy: 'ach', pratele: 'friends' };
+const PROF_HASH = { overview: '#/profil', games: '#/profil/partie', stats: '#/profil/statistiky', ach: '#/profil/uspechy', friends: '#/profil/pratele' };
 const MODE_INFO = { overall: ['Celkový', ICON.trophy], bullet: ['Bullet', ICON.bolt], blitz: ['Blitz', ICON.flame], rapid: ['Rapid', ICON.clock], classical: ['Klasika', ICON.hourglass] };
 const view = () => document.body.dataset.view;
 const signedDelta = d => (d >= 0 ? '+' + d : '−' + -d);
@@ -2150,10 +2177,19 @@ function renderRatingsAll() {
       <td>${r?.games || 0}</td><td>${r?.games ? `<b class="w">${r.wins}</b> / ${r.draws} / <b class="l">${r.losses}</b>` : '–'}</td><td>${pct}</td></tr>`;
   };
   const p = PL.me;
-  $('modeStats').innerHTML = `<div class="table-wrap"><table class="mode-table"><tr><th>Mód</th><th>Rating</th><th>Nejvyšší</th><th>Partie</th><th>V / R / P</th><th>Úspěšnost</th></tr>
-    ${row('overall', { rating: p.rating, peak: p.peak_rating, games: p.games, wins: p.wins, draws: p.draws, losses: p.losses })}
-    ${social.MODES.map(m => row(m, by[m])).join('')}</table></div>
+  const card = (m, r) => {
+    const g = r?.games || 0, sc = g ? Math.round(((r.wins + r.draws / 2) / g) * 100) : 0;
+    return `<div class="mcard ${m} ${g ? '' : 'empty'}"><div class="mc-head"><span class="mc-ic">${MODE_INFO[m][1]}</span><b>${MODE_INFO[m][0]}</b></div>
+      <div class="mc-rating">${g ? r.rating : '–'}</div>
+      <div class="mc-meta">${g ? `nejvýš <b>${r.peak}</b> · ${g} ${g === 1 ? 'partie' : g < 5 ? 'partie' : 'partií'}` : 'zatím bez partie'}</div>
+      ${g ? `<div class="wdl thin"><i class="w" style="width:${r.wins / g * 100}%"></i><i class="d" style="width:${r.draws / g * 100}%"></i><i class="l" style="width:${r.losses / g * 100}%"></i></div>
+      <div class="mc-wdl"><span class="w">${r.wins}</span> / ${r.draws} / <span class="l">${r.losses}</span><span>${sc} %</span></div>` : ''}</div>`;
+  };
+  void row;
+  $('modeStats').innerHTML = `<div class="mcards">${card('overall', { rating: p.rating, peak: p.peak_rating, games: p.games, wins: p.wins, draws: p.draws, losses: p.losses })}
+    ${social.MODES.map(m => card(m, by[m])).join('')}</div>
     <p class="muted small">Tempo určuje mód: bullet do 3 minut, blitz do 10, rapid do 60, klasika nad 60 minut a partie bez času (minuty + 40 × přídavek).</p>`;
+  checkAchievements();
 }
 
 // --- graf vývoje ratingu (SVG)
@@ -2198,6 +2234,7 @@ function setProfTab(t) {
   document.querySelectorAll('#profTabs button').forEach(b => b.classList.toggle('on', b.dataset.pt === t));
   document.querySelectorAll('[data-pp]').forEach(d => { d.hidden = d.dataset.pp !== t; });
   if (t === 'overview') loadGraph();
+  if (t === 'ach') renderAchievements();
 }
 
 // --- přehled partií (úvodní stránka a profil)
@@ -2766,6 +2803,151 @@ function botSay(text) {
   el.textContent = text;
   bar.appendChild(el);
   setTimeout(() => el.remove(), 5000);
+}
+
+// ================================================================ úspěchy (vlastní odznaky)
+// Počítají se z historie partií (účet), bilance proti botům a událostí v tomto zařízení (rozbory, trenér).
+const EV = Object.assign({ reviews: 0, brilliant: 0, coach: 0, reviewed: [] }, JSON.parse(localStorage.getItem('sachy.ev') || '{}'));
+const saveEv = () => localStorage.setItem('sachy.ev', JSON.stringify(EV));
+const glyphOf = k => (ICON[k] || '').replace(/^<svg[^>]*>|<\/svg>$/g, '');
+const GLYPH = {
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="#fff"/>',
+  camera: '<path d="M3.5 8.5h4l2-3h5l2 3h4v11h-17Z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  chart: '<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  king: '<path d="M12 2.5v4M10 4.5h4M8.5 13a3.5 3.5 0 1 1 7 0l-1 5h-5ZM6.5 21h11"/>',
+  brill: '<text x="12" y="17.5" text-anchor="middle" font-size="15" font-weight="900" fill="#fff" stroke="none" font-family="system-ui,sans-serif">!!</text>',
+  draw: '<path d="M5 9.5h14M5 14.5h14"/>',
+  shield: '<path d="M12 3l7.5 3v6c0 4.6-3.3 7.6-7.5 9-4.2-1.4-7.5-4.4-7.5-9V6Z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
+};
+const glyph = k => GLYPH[k] || glyphOf(k);
+const SHAPE = {
+  shield: 'M32 4 54 12v20c0 14-10 23-22 28C20 55 10 46 10 32V12Z',
+  circle: 'M5 32a27 27 0 1 0 54 0a27 27 0 1 0-54 0Z',
+  hex: 'M32 4 56 18v28L32 60 8 46V18Z',
+  square: 'M17 6h30a11 11 0 0 1 11 11v30a11 11 0 0 1-11 11H17A11 11 0 0 1 6 47V17A11 11 0 0 1 17 6Z',
+};
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+const n1 = (n, one, few, many) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+const ACH = [
+  { id: 'first', cat: 'Partie', name: 'První tah', icon: 'play', shape: 'square', col: ['#5aa9e6', '#2f6fb3'], tiers: [1], goal: () => 'Dohraj první partii.', val: c => c.all },
+  { id: 'games', cat: 'Partie', name: 'Vytrvalec', icon: 'clock', shape: 'square', col: ['#81b64c', '#4d7a2a'], tiers: [10, 50, 100, 250], goal: t => `Dohraj ${n1(t, 'partii', 'partie', 'partií')}.`, val: c => c.all },
+  { id: 'winner', cat: 'Partie', name: 'Vítěz', icon: 'trophy', shape: 'shield', col: ['#ffd166', '#e09a1a'], tiers: [1, 10, 50, 100], goal: t => `Vyhraj ${n1(t, 'partii', 'partie', 'partií')}.`, val: c => c.wins },
+  { id: 'streak', cat: 'Partie', name: 'Ve formě', icon: 'flame', shape: 'circle', col: ['#ff8a4c', '#d1452a'], tiers: [3, 5, 10], goal: t => `Vyhraj ${t} partie za sebou.`, val: c => c.streak },
+  { id: 'quickmate', cat: 'Partie', name: 'Bleskový mat', icon: 'king', shape: 'hex', col: ['#ff7a8a', '#b8324a'], tiers: [1], goal: () => 'Dej mat do 15 tahů.', val: c => c.quickmate },
+  { id: 'draw', cat: 'Partie', name: 'Smírce', icon: 'draw', shape: 'circle', col: ['#bdbab4', '#6d6a65'], tiers: [1, 10], goal: t => `Uhraj ${n1(t, 'remízu', 'remízy', 'remíz')}.`, val: c => c.draws },
+  { id: 'camera', cat: 'Partie', name: 'Skutečná šachovnice', icon: 'camera', shape: 'square', col: ['#b98a5e', '#6d4a2c'], tiers: [1, 10, 25], goal: t => `Odehraj ${n1(t, 'partii', 'partie', 'partií')} na skutečné šachovnici s kamerou.`, val: c => c.camera },
+  { id: 'bots', cat: 'Boti', name: 'Lovec botů', icon: 'crown', shape: 'hex', col: ['#c58be0', '#7c3fa8'], tiers: [1, 5, 10, 16], goal: t => `Poraz ${n1(t, 'bota', 'různé boty', 'různých botů')}.`, val: c => c.beaten },
+  { id: 'stars', cat: 'Boti', name: 'Hvězdář', icon: 'star', shape: 'circle', col: ['#ffe27a', '#d4a017'], tiers: [5, 15, 30, 48], goal: t => `Nasbírej ${n1(t, 'hvězdičku', 'hvězdičky', 'hvězdiček')} proti botům.`, val: c => c.stars },
+  { id: 'clean', cat: 'Boti', name: 'Bez pomoci', icon: 'target', shape: 'circle', col: ['#5ad1c4', '#23887e'], tiers: [1], goal: () => 'Poraz bota 1300+ na tři hvězdičky (bez nápovědy a vracení).', val: c => c.clean },
+  { id: 'master', cat: 'Boti', name: 'Přemožitel mistrů', icon: 'shield', shape: 'shield', col: ['#ec87c0', '#a33a78'], tiers: [1], goal: () => 'Poraz bota s ratingem 2000 nebo víc.', val: c => c.master },
+  { id: 'titan', cat: 'Boti', name: 'Titánobijce', icon: 'bot', shape: 'hex', col: ['#ed5565', '#8e1f2a'], tiers: [1], goal: () => 'Poraz Titána – plnou sílu Stockfishe.', val: c => c.titan },
+  { id: 'coach', cat: 'Zlepšování', name: 'Pilný žák', icon: 'coach', shape: 'square', col: ['#9be08a', '#4a9a3a'], tiers: [1, 10], goal: t => `Dohraj ${n1(t, 'partii', 'partie', 'partií')} s trenérem.`, val: () => EV.coach },
+  { id: 'review', cat: 'Zlepšování', name: 'Analytik', icon: 'chart', shape: 'square', col: ['#8fb3ff', '#4a6fc0'], tiers: [1, 10, 50], goal: t => `Udělej rozbor ${n1(t, 'partie', 'partií', 'partií')}.`, val: () => EV.reviews },
+  { id: 'brilliant', cat: 'Zlepšování', name: 'Brilantní mysl', icon: 'brill', shape: 'hex', col: ['#26c2b9', '#137a74'], tiers: [1, 5, 20], goal: t => `Zahraj ${n1(t, 'brilantní tah', 'brilantní tahy', 'brilantních tahů')} (pozná je rozbor).`, val: () => EV.brilliant },
+  { id: 'accuracy', cat: 'Zlepšování', name: 'Ostrostřelec', icon: 'target', shape: 'circle', col: ['#4fc1e9', '#1f78a8'], tiers: [80, 90, 95], goal: t => `Zahraj partii s přesností aspoň ${t} %.`, val: c => c.bestAcc, fmt: v => Math.floor(v) + ' %' },
+  { id: 'online', cat: 'Online a přátelé', name: 'Online bojovník', icon: 'globe', shape: 'circle', col: ['#4fc1e9', '#2a5f9e'], tiers: [1, 10, 50], goal: t => `Odehraj ${n1(t, 'online partii', 'online partie', 'online partií')}.`, val: c => c.online },
+  { id: 'onlinewin', cat: 'Online a přátelé', name: 'Vítěz po síti', icon: 'swords', shape: 'shield', col: ['#a0d468', '#5a8f2a'], tiers: [1, 10, 25], goal: t => `Vyhraj ${n1(t, 'online partii', 'online partie', 'online partií')}.`, val: c => c.onlineWins },
+  { id: 'rating', cat: 'Online a přátelé', name: 'Na vzestupu', icon: 'trend', shape: 'shield', col: ['#ffce54', '#c7861a'], tiers: [1300, 1500, 1800, 2000], goal: t => `Dosáhni ratingu ${t}.`, val: c => c.peak },
+  { id: 'tempo', cat: 'Online a přátelé', name: 'Všestranný', icon: 'hourglass', shape: 'circle', col: ['#ac92ec', '#6449b0'], tiers: [2, 3, 4], goal: t => `Hraj online ve ${t} různých tempech (bullet, blitz, rapid, klasika).`, val: c => c.modes },
+  { id: 'friends', cat: 'Online a přátelé', name: 'Společenský', icon: 'friend', shape: 'circle', col: ['#f5a3c7', '#c05a8a'], tiers: [1, 5, 10], goal: t => `Měj ${n1(t, 'přítele', 'přátele', 'přátel')}.`, val: c => c.friends },
+];
+function achContext() {
+  const g = HIST.games, vs = g.filter(r => r.opponent !== 'human' && r.player_result);
+  let streak = 0, best = 0;
+  for (const r of [...vs].reverse()) { streak = r.player_result === 'win' ? streak + 1 : 0; best = Math.max(best, streak); }
+  const recs = Object.entries(BOTREC), beaten = recs.filter(([, r]) => r.w > 0).map(([i]) => +i);
+  const accs = vs.map(r => (r.color === 'w' ? r.accuracy_w : r.accuracy_b)).filter(a => a != null);
+  const localGames = recs.reduce((a, [, r]) => a + r.w + r.l + r.d, 0);
+  return {
+    all: Math.max(g.length, localGames), wins: Math.max(vs.filter(r => r.player_result === 'win').length, recs.reduce((a, [, r]) => a + r.w, 0)),
+    draws: vs.filter(r => r.player_result === 'draw').length, streak: best,
+    quickmate: vs.some(r => r.player_result === 'win' && /mat/i.test(r.reason || '') && r.moves <= 15) ? 1 : 0,
+    camera: g.filter(r => r.mode === 'physical').length,
+    beaten: beaten.length, stars: recs.reduce((a, [, r]) => a + (r.stars || 0), 0),
+    clean: recs.some(([i, r]) => +i >= 7 && r.stars >= 3) ? 1 : 0, master: beaten.some(i => i >= 11) ? 1 : 0, titan: beaten.includes(15) ? 1 : 0,
+    bestAcc: accs.length ? Math.max(...accs) : 0,
+    online: g.filter(r => r.opponent === 'online').length, onlineWins: g.filter(r => r.opponent === 'online' && r.player_result === 'win').length,
+    peak: PL.me?.peak_rating || 0, modes: (PL.ratings || []).filter(r => r.games > 0).length, friends: PL.fr?.friends?.length || 0,
+  };
+}
+function achState() {
+  const c = achContext();
+  return ACH.map(a => { const v = a.val(c) || 0; return { a, v, lvl: a.tiers.filter(t => v >= t).length }; });
+}
+let BADGE_N = 0;
+function badgeSvg(a, lvl, size = '') {
+  const locked = !lvl, id = 'bdg' + (++BADGE_N), multi = a.tiers.length > 1;
+  const ring = locked ? '#55524d' : !multi ? '#ffcf40' : ['#cd8a4a', '#c9d1da', '#ffcf40', '#8fe8ff'][Math.min(lvl, 4) - 1];
+  const [c1, c2] = locked ? ['#45423e', '#2f2d2a'] : a.col;
+  return `<span class="bdg ${locked ? 'locked' : ''} ${size}"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+    <path d="${SHAPE[a.shape]}" fill="url(#${id})" stroke="${ring}" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="${SHAPE[a.shape]}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.2" transform="translate(32 32) scale(.82) translate(-32 -32)"/>
+    <path d="M14 18 Q32 8 50 18 L50 22 Q32 13 14 22Z" fill="rgba(255,255,255,.12)"/>
+    <g transform="translate(17.6 17.6) scale(1.2)" fill="none" stroke="${locked ? '#7a766f' : '#fff'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyph(a.icon)}</g></svg>
+    ${locked ? '<i class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></i>' : multi ? `<i class="tier">${ROMAN[lvl]}</i>` : ''}</span>`;
+}
+function renderAchievements() {
+  const st = achState(), total = ACH.reduce((a, x) => a + x.tiers.length, 0), got = st.reduce((a, x) => a + x.lvl, 0);
+  const unlocked = st.filter(x => x.lvl).length, f = got / total, C = 2 * Math.PI * 30;
+  $('achSummary').innerHTML = `<svg viewBox="0 0 72 72" class="ach-ring"><circle cx="36" cy="36" r="30" fill="none" stroke="#33312e" stroke-width="8"/>
+      <circle cx="36" cy="36" r="30" fill="none" stroke="#ffcf40" stroke-width="8" stroke-linecap="round" stroke-dasharray="${f * C} ${C}" transform="rotate(-90 36 36)"/>
+      <text x="36" y="41" text-anchor="middle">${Math.round(f * 100)} %</text></svg>
+    <div><h2>${unlocked} z ${ACH.length} úspěchů</h2><p class="muted small">Splněno ${got} z ${total} stupňů. Stupně: <span class="tier-dot b"></span>bronz <span class="tier-dot s"></span>stříbro <span class="tier-dot g"></span>zlato <span class="tier-dot p"></span>platina.</p>
+    ${account.currentUser() ? '' : '<p class="small muted">Přihlas se – úspěchy z online partií a historie se počítají jen s účtem.</p>'}</div>`;
+  let html = '', cat = '';
+  for (const { a, v, lvl } of st) {
+    if (a.cat !== cat) { if (cat) html += '</div></div>'; cat = a.cat; html += `<div class="card"><div class="card-head"><h2>${cat}</h2></div><div class="ach-grid">`; }
+    const max = lvl >= a.tiers.length, next = a.tiers[Math.min(lvl, a.tiers.length - 1)], prev = lvl ? a.tiers[lvl - 1] : 0;
+    const base = a.id === 'rating' ? (prev || 1200) : a.id === 'accuracy' ? 0 : prev;   // rating začíná na 1200
+    const pr = max ? 1 : Math.max(0, Math.min(1, (v - base) / (next - base)));
+    const show = x => (a.fmt ? a.fmt(x) : x);
+    html += `<div class="ach ${lvl ? 'on' : ''} ${max ? 'max' : ''}">${badgeSvg(a, lvl)}<div class="ach-info">
+      <b>${esc(a.name)}${a.tiers.length > 1 && lvl ? ` <span class="ach-t">${ROMAN[lvl]}</span>` : ''}</b>
+      <small>${max ? 'Splněno! ' + esc(a.goal(a.tiers.at(-1))) : esc(a.goal(next))}</small>
+      ${max ? '' : `<div class="ach-bar"><i style="width:${(pr * 100).toFixed(0)}%"></i></div><small class="ach-num">${show(Math.min(v, next))} / ${show(next)}</small>`}</div></div>`;
+  }
+  $('achList').innerHTML = html + '</div></div>';
+  $('achBadge').hidden = true;
+  localStorage.setItem('sachy.achNew', '0');
+}
+function renderAchStrip(st = achState()) {
+  const on = st.filter(x => x.lvl);
+  $('achStripCard').hidden = !on.length;
+  $('achStrip').innerHTML = on.map(({ a, lvl }) => `<a href="#/profil/uspechy" title="${esc(a.name)}${a.tiers.length > 1 ? ' ' + ROMAN[lvl] : ''}">${badgeSvg(a, lvl, 'sm')}</a>`).join('')
+    + `<span class="muted small">${on.length} / ${ACH.length}</span>`;
+}
+// Porovná s tím, co už hráč viděl, a nové úspěchy oznámí
+function checkAchievements() {
+  if (account.currentUser() && !HIST.ready) return;   // počkáme na historii, ať neoznamujeme staré úspěchy
+  const st = achState(), seenRaw = localStorage.getItem('sachy.achSeen'), seen = JSON.parse(seenRaw || '{}');
+  let fresh = [];
+  for (const { a, lvl } of st) if (lvl > (seen[a.id] || 0)) { fresh.push({ a, lvl }); seen[a.id] = lvl; }
+  localStorage.setItem('sachy.achSeen', JSON.stringify(seen));
+  let cnt = +(localStorage.getItem('sachy.achNew') || 0);
+  if (seenRaw === null) cnt = st.filter(x => x.lvl).length;   // první spuštění: jen označit, bez záplavy oznámení
+  else {
+    fresh.slice(0, 3).forEach(({ a, lvl }, k) => setTimeout(() => toast(`<span class="ach-toast">${badgeSvg(a, lvl, 'sm')}<span><small>Nový úspěch</small><b>${esc(a.name)}${a.tiers.length > 1 ? ' ' + ROMAN[lvl] : ''}</b></span></span>`, 'ok'), 600 + k * 900));
+    cnt += fresh.length;
+  }
+  localStorage.setItem('sachy.achNew', String(cnt));
+  $('achBadge').hidden = !cnt || PL.ptab === 'ach';
+  $('achBadge').textContent = cnt;
+  renderAchStrip(st);
+  if (PL.ptab === 'ach' && view() === 'profile') renderAchievements();
+}
+// po rozboru: započítá rozbor a brilantní tahy hráče (každou partii jen jednou)
+function achAfterReview() {
+  const key = RV.fens.at(-1) + '|' + RV.moves.length;
+  if (EV.reviewed.includes(key)) return;
+  EV.reviewed = [...EV.reviewed.slice(-199), key];
+  EV.reviews++;
+  const mine = G.engine === 'human' ? null : G.player;
+  for (let i = 1; i < RV.fens.length; i++) if (classify(i)?.cls === 'brilliant' && (!mine || RV.moves[i - 1].color === mine)) EV.brilliant++;
+  saveEv();
+  checkAchievements();
 }
 
 // ================================================================ PGN

@@ -353,10 +353,11 @@
         </form>
         <div id="plMsg" class="small"></div>
         <div class="subtabs" id="profTabs">
-          <button data-pt="overview" class="on">Přehled</button><button data-pt="games">Partie</button><button data-pt="stats">Statistiky</button><button data-pt="friends">Přátelé<i class="badge" id="friendsBadge" hidden></i></button>
+          <button data-pt="overview" class="on">Přehled</button><button data-pt="games">Partie</button><button data-pt="stats">Statistiky</button><button data-pt="ach">Úspěchy<i class="badge" id="achBadge" hidden></i></button><button data-pt="friends">Přátelé<i class="badge" id="friendsBadge" hidden></i></button>
         </div>
         <div data-pp="overview">
           <div id="profRatings" class="rating-cards"></div>
+          <div class="card ach-strip-card" id="achStripCard" hidden><div class="card-head"><h2>Úspěchy</h2><a href="#/profil/uspechy">Všechny ›</a></div><div id="achStrip" class="ach-strip"></div></div>
           <div class="card"><div class="card-head"><h2 id="graphTitle">Vývoj ratingu</h2></div><div id="ratingGraph" class="graph"></div></div>
           <div class="card"><div class="card-head"><h2>Poslední partie</h2><a href="#/profil/partie">Všechny ›</a></div><div id="profRecent" class="history"></div></div>
         </div>
@@ -371,6 +372,10 @@
         <div data-pp="stats" hidden>
           <div class="card"><div class="card-head"><h2>Ratingy podle módu</h2></div><div id="modeStats"></div></div>
           <div class="card"><div class="card-head"><h2>Všechny partie</h2></div><div id="stats"></div></div>
+        </div>
+        <div data-pp="ach" hidden>
+          <div class="card ach-sum" id="achSummary"></div>
+          <div id="achList"></div>
         </div>
         <div data-pp="friends" hidden>
           <div id="plOff" hidden></div>

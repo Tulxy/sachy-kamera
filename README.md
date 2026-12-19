@@ -121,3 +121,4 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 - Graf hodnocení s popisky po najetí myší, skok na předchozí/další chybu, nejlepší pokračování u každého tahu.
 - Volba **Počítač přemýšlí jako člověk**: bot netáhne okamžitě, čas na tah si bere podle tempa, fáze partie a složitosti pozice.
 - Bilance proti botům se po přihlášení synchronizuje přes účet.
+- **Úspěchy:** 21 vlastních odznaků ve stupních bronz/stříbro/zlato/platina (partie, boti, zlepšování, online a přátelé), oznámení při odemčení. Statistiky mají karty ratingů, prstenec výher, série a přehled soupeřů.
