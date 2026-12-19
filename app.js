@@ -983,7 +983,7 @@ function renderEvalBar(e) {
   const t = $('evaltext');
   t.textContent = fmtEval(e).replace('+', '');
   t.className = atBottom ? 'bottom' : 'top';
-  t.style.color = v >= 0 ? '#333a52' : '#f0f0f0';
+  t.style.color = v >= 0 ? '#3c3c3c' : '#f0f0f0';
 }
 
 // ---------------------------------------------------------------- živá analýza během hry
@@ -1260,14 +1260,14 @@ function renderGraph() {
   let dots = '';
   for (let i = 1; i <= n; i++) {
     const r = classify(i);
-    if (r && col[r.cls]) dots += `<circle cx="${x(i)}" cy="${y(RV.evals[i])}" r="3.2" fill="${col[r.cls]}" stroke="#10131b" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+    if (r && col[r.cls]) dots += `<circle cx="${x(i)}" cy="${y(RV.evals[i])}" r="3.2" fill="${col[r.cls]}" stroke="#1a1a1a" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   }
-  const cur = RV.evals[RV.idx] ? `<circle cx="${x(RV.idx)}" cy="${y(RV.evals[RV.idx])}" r="4.5" fill="#7b6cff" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '';
-  $('rvGraph').innerHTML = `<defs><linearGradient id="rvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#d5d9e6"/></linearGradient></defs>
-    <rect width="${W}" height="${H}" fill="#202535"/><path d="${d}" fill="url(#rvg)"/>
-    <path d="${line}" fill="none" stroke="#8b93ab" stroke-width="1" vector-effect="non-scaling-stroke"/>
-    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#6c7490" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
-    <line x1="${x(RV.idx)}" y1="0" x2="${x(RV.idx)}" y2="${H}" stroke="#7b6cff" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}${cur}`;
+  const cur = RV.evals[RV.idx] ? `<circle cx="${x(RV.idx)}" cy="${y(RV.evals[RV.idx])}" r="4.5" fill="#f5c518" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : '';
+  $('rvGraph').innerHTML = `<defs><linearGradient id="rvg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#d6d6d6"/></linearGradient></defs>
+    <rect width="${W}" height="${H}" fill="#222222"/><path d="${d}" fill="url(#rvg)"/>
+    <path d="${line}" fill="none" stroke="#8f8f8f" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#6e6e6e" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+    <line x1="${x(RV.idx)}" y1="0" x2="${x(RV.idx)}" y2="${H}" stroke="#f5c518" stroke-width="2" vector-effect="non-scaling-stroke"/>${dots}${cur}`;
 }
 
 function renderReviewMoves() {
@@ -1482,12 +1482,12 @@ function renderStats() {
   }).join('');
   // prstenec výher, remíz a proher
   const C = 2 * Math.PI * 42, seg = (v, off, col) => (v ? `<circle cx="50" cy="50" r="42" fill="none" stroke="${col}" stroke-width="11" stroke-dasharray="${v / n * C} ${C}" stroke-dashoffset="${-off / n * C}" transform="rotate(-90 50 50)"/>` : '');
-  const donut = `<svg viewBox="0 0 100 100" class="donut"><circle cx="50" cy="50" r="42" fill="none" stroke="#262c40" stroke-width="11"/>
-    ${seg(cnt.win, 0, '#7b6cff')}${seg(cnt.draw, cnt.win, '#8b93ab')}${seg(cnt.loss, cnt.win + cnt.draw, '#e5484d')}
+  const donut = `<svg viewBox="0 0 100 100" class="donut"><circle cx="50" cy="50" r="42" fill="none" stroke="#2c2c2c" stroke-width="11"/>
+    ${seg(cnt.win, 0, '#6cc070')}${seg(cnt.draw, cnt.win, '#9a9792')}${seg(cnt.loss, cnt.win + cnt.draw, '#e5484d')}
     <text x="50" y="49" text-anchor="middle" class="d-big">${pct(cnt.win)} %</text><text x="50" y="63" text-anchor="middle" class="d-small">výher</text></svg>`;
   // přesnost posledních partií
   const last = vs.slice(0, 20).reverse().map(r => (r.color === 'w' ? r.accuracy_w : r.accuracy_b)).filter(a => a != null);
-  const spark = last.length >= 2 ? `<svg viewBox="0 0 200 40" preserveAspectRatio="none" class="spark"><polyline fill="none" stroke="#7b6cff" stroke-width="2" vector-effect="non-scaling-stroke"
+  const spark = last.length >= 2 ? `<svg viewBox="0 0 200 40" preserveAspectRatio="none" class="spark"><polyline fill="none" stroke="#f5c518" stroke-width="2" vector-effect="non-scaling-stroke"
     points="${last.map((a, i) => `${(i / (last.length - 1) * 200).toFixed(1)},${(40 - a / 100 * 40).toFixed(1)}`).join(' ')}"/></svg>` : '<small class="muted">Udělej rozbor aspoň dvou partií.</small>';
   const humanN = HIST.games.length - n;
   $('stats').innerHTML = !HIST.games.length ? '<p class="muted small">Zatím žádné uložené partie. Dohraj partii a objeví se tady.</p>' : `
@@ -2230,9 +2230,9 @@ function drawGraph(el, pts) {
   el.innerHTML = `<div class="g-head"><b>${last}</b> <em class="${diff >= 0 ? 'up' : 'down'}">${signedDelta(diff)}</em>
       <span class="muted small">nejvýš ${Math.max(...ys)} · nejníž ${Math.min(...ys)}</span></div>
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="g-svg" aria-hidden="true">
-      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b6cff" stop-opacity=".35"/><stop offset="1" stop-color="#7b6cff" stop-opacity="0"/></linearGradient></defs>
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5c518" stop-opacity=".35"/><stop offset="1" stop-color="#f5c518" stop-opacity="0"/></linearGradient></defs>
       <polygon points="${x(0)},${H} ${line} ${x(pts.length - 1)},${H}" fill="url(#${id})"/>
-      <polyline points="${line}" fill="none" stroke="#7b6cff" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <polyline points="${line}" fill="none" stroke="#f5c518" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
     </svg>
     <div class="g-foot muted small"><span>${d.format(new Date(pts[0].created_at))}</span><span>${d.format(new Date(pts.at(-1).created_at))}</span></div>`;
 }
@@ -2824,7 +2824,7 @@ function botSay(text) {
 }
 
 // ================================================================ profilové obrázky a hodnosti
-const AV_COLORS = [['#7b6cff', '#3d6b1f'], ['#4fc1e9', '#1f5f9e'], ['#ac92ec', '#5a3fb0'], ['#ec87c0', '#a33a78'], ['#ffce54', '#c7861a'],
+const AV_COLORS = [['#f5c518', '#3d6b1f'], ['#4fc1e9', '#1f5f9e'], ['#ac92ec', '#5a3fb0'], ['#ec87c0', '#a33a78'], ['#ffce54', '#c7861a'],
   ['#fc6e51', '#b8322a'], ['#48cfad', '#1b7f6a'], ['#a0a4ab', '#4a4d52'], ['#5d9cec', '#2a4fa0'], ['#f6bb42', '#8a5a14'], ['#e8e6e3', '#9a9792'], ['#3a3835', '#1b1a18']];
 const AV_PIECES = 'knbrqp';
 const avatarUrl = p => `${SUPABASE_URL}/storage/v1/object/public/avatars/${p.id}.webp?v=${p.avatar.slice(2)}`;
@@ -3418,7 +3418,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 const n1 = (n, one, few, many) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
 const ACH = [
   { id: 'first', cat: 'Partie', name: 'První tah', icon: 'play', shape: 'square', col: ['#5aa9e6', '#2f6fb3'], tiers: [1], goal: () => 'Dohraj první partii.', val: c => c.all },
-  { id: 'games', cat: 'Partie', name: 'Vytrvalec', icon: 'clock', shape: 'square', col: ['#7b6cff', '#4d7a2a'], tiers: [10, 50, 100, 250], goal: t => `Dohraj ${n1(t, 'partii', 'partie', 'partií')}.`, val: c => c.all },
+  { id: 'games', cat: 'Partie', name: 'Vytrvalec', icon: 'clock', shape: 'square', col: ['#f5c518', '#4d7a2a'], tiers: [10, 50, 100, 250], goal: t => `Dohraj ${n1(t, 'partii', 'partie', 'partií')}.`, val: c => c.all },
   { id: 'winner', cat: 'Partie', name: 'Vítěz', icon: 'trophy', shape: 'shield', col: ['#ffd166', '#e09a1a'], tiers: [1, 10, 50, 100], goal: t => `Vyhraj ${n1(t, 'partii', 'partie', 'partií')}.`, val: c => c.wins },
   { id: 'streak', cat: 'Partie', name: 'Ve formě', icon: 'flame', shape: 'circle', col: ['#ff8a4c', '#d1452a'], tiers: [3, 5, 10], goal: t => `Vyhraj ${t} partie za sebou.`, val: c => c.streak },
   { id: 'quickmate', cat: 'Partie', name: 'Bleskový mat', icon: 'king', shape: 'hex', col: ['#ff7a8a', '#b8324a'], tiers: [1], goal: () => 'Dej mat do 15 tahů.', val: c => c.quickmate },
@@ -3480,7 +3480,7 @@ function badgeSvg(a, lvl, size = '') {
 function renderAchievements() {
   const st = achState(), total = ACH.reduce((a, x) => a + x.tiers.length, 0), got = st.reduce((a, x) => a + x.lvl, 0);
   const unlocked = st.filter(x => x.lvl).length, f = got / total, C = 2 * Math.PI * 30;
-  $('achSummary').innerHTML = `<svg viewBox="0 0 72 72" class="ach-ring"><circle cx="36" cy="36" r="30" fill="none" stroke="#262c40" stroke-width="8"/>
+  $('achSummary').innerHTML = `<svg viewBox="0 0 72 72" class="ach-ring"><circle cx="36" cy="36" r="30" fill="none" stroke="#2c2c2c" stroke-width="8"/>
       <circle cx="36" cy="36" r="30" fill="none" stroke="#ffcf40" stroke-width="8" stroke-linecap="round" stroke-dasharray="${f * C} ${C}" transform="rotate(-90 36 36)"/>
       <text x="36" y="41" text-anchor="middle">${Math.round(f * 100)} %</text></svg>
     <div><h2>${unlocked} z ${ACH.length} úspěchů</h2><p class="muted small">Splněno ${got} z ${total} stupňů. Stupně: <span class="tier-dot b"></span>bronz <span class="tier-dot s"></span>stříbro <span class="tier-dot g"></span>zlato <span class="tier-dot p"></span>platina.</p>
