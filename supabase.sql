@@ -823,3 +823,9 @@ begin
 end $$;
 revoke all on function public.online_seek(text, text, boolean) from public, anon;
 grant execute on function public.online_seek(text, text, boolean) to authenticated;
+
+-- =====================================================================
+-- Boti: partie proti postavičkám (opponent = 'bot', level = pořadí bota v engines.js)
+-- =====================================================================
+alter table public.games drop constraint if exists games_opponent_check;
+alter table public.games add constraint games_opponent_check check (opponent in ('builtin', 'stockfish', 'human', 'online', 'bot'));
