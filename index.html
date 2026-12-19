@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#262421">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob: https://cdn.jsdelivr.net; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://*.supabase.co wss://*.supabase.co https://lichess.org; img-src 'self' data: blob: https://cdn.jsdelivr.net https://*.supabase.co; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,6 +21,7 @@
   <a class="brand" href="#/" aria-label="Domů"><img class="logo-img" src="icon.svg" alt=""></a>
   <button data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z"/></svg><span>Domů</span></button>
   <button data-view="play"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16" opacity=".5"/><path d="M8 8h0M16 16h0" stroke-width="3"/></svg><span>Hrát</span></button>
+  <button data-view="train"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg><span>Trénink</span></button>
   <button data-view="ladder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg><span>Žebříčky</span></button>
   <button data-view="profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg><span id="tabAccount">Profil</span><i class="badge" id="playersBadge" hidden></i></button>
 </nav>
@@ -45,6 +46,7 @@
           <button class="mbtn" data-start="coach"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg></span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
           <button class="mbtn" data-start="human"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5M10.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/></svg></span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
           <button class="mbtn" data-start="board"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
+          <button class="mbtn" data-train="puzzles"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg></span><span><b>Úlohy a trénink</b><small>Najdi nejlepší tah, nauč se zahájení</small></span></button>
           <button class="mbtn" data-start="pgn"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></span><span><b>Rozebrat partii</b><small>Vlož PGN z chess.com nebo lichess</small></span></button>
         </div>
       </div>
@@ -338,9 +340,9 @@
       </div>
       <div id="accIn" hidden>
         <div class="card profile-head">
-          <div class="big-avatar" id="pAvatar">?</div>
+          <button class="big-avatar av-edit" id="pAvatar" type="button" title="Změnit profilový obrázek">?</button>
           <div class="ph-info">
-            <div class="ph-name"><span id="plName"></span><button class="link" id="plRename" title="Změnit přezdívku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg></button></div>
+            <div class="ph-name"><span id="plName"></span><span id="plRanks" class="ranks"></span><button class="link" id="plRename" title="Změnit přezdívku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg></button></div>
             <div class="muted small" id="plSub"></div>
             <div class="muted small"><span id="accName"></span> · <span id="accEmail"></span></div>
           </div>
@@ -351,7 +353,24 @@
           <input id="renameIn" maxlength="20" placeholder="Nová přezdívka" autocomplete="off" spellcheck="false">
           <button class="btn green" type="submit">Uložit</button>
         </form>
+        <div class="card av-dlg" id="avDlg" hidden>
+          <div class="card-head"><h2>Profilový obrázek</h2><button class="icon-btn" id="avClose" type="button" title="Zavřít"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+          <div class="av-body">
+            <div class="big-avatar" id="avPreview"></div>
+            <div class="av-opts">
+              <small class="muted">Figurka</small><div class="av-pieces" id="avPieces"></div>
+              <small class="muted">Barva</small><div class="av-colors" id="avColors"></div>
+            </div>
+          </div>
+          <div class="av-actions">
+            <button class="btn green" id="avSave" type="button">Uložit</button>
+            <label class="btn subtle" id="avUploadLbl">Nahrát vlastní fotku<input id="avFile" type="file" accept="image/*" hidden></label>
+            <button class="btn subtle" id="avRemove" type="button">Bez obrázku</button>
+          </div>
+          <div id="avMsg" class="small"></div>
+        </div>
         <div id="plMsg" class="small"></div>
+        <div class="card rank-card" id="rankCard" hidden></div>
         <div class="subtabs" id="profTabs">
           <button data-pt="overview" class="on">Přehled</button><button data-pt="games">Partie</button><button data-pt="stats">Statistiky</button><button data-pt="ach">Úspěchy<i class="badge" id="achBadge" hidden></i></button><button data-pt="friends">Přátelé<i class="badge" id="friendsBadge" hidden></i></button>
         </div>
@@ -399,7 +418,7 @@
   <div class="page">
     <div class="card profile-head">
       <div class="big-avatar" id="opAvatar">?</div>
-      <div class="ph-info"><div class="ph-name" id="opName"></div><div class="muted small" id="opSub"></div></div>
+      <div class="ph-info"><div class="ph-name"><span id="opName"></span><span id="opRanks" class="ranks"></span></div><div class="muted small" id="opSub"></div></div>
       <div class="rating-big"><b id="opRating">–</b><span>celkový rating</span></div>
       <div id="opActions" class="ph-actions"></div>
     </div>
@@ -409,11 +428,56 @@
   </div>
 </section>
 
+<section class="view" data-view="train" hidden>
+  <div class="page">
+    <div class="subtabs" id="trTabs"><button data-tt="puzzles" class="on">Úlohy</button><button data-tt="openings">Zahájení</button></div>
+    <div class="train-grid">
+      <div class="tb-col">
+        <div class="tb-wrap"><div class="tboard" id="tBoard"></div></div>
+        <div class="tb-bar" id="tBar"></div>
+      </div>
+      <div class="tside">
+        <div data-tp="puzzles">
+          <div class="card pz-top">
+            <div class="pz-rating"><small>Rating úloh</small><b id="pzRating">400</b><span id="pzDelta"></span></div>
+            <div class="pz-stats" id="pzStats"></div>
+          </div>
+          <div class="card pz-task">
+            <div class="pz-turn" id="pzTurn"><span class="spinner sm"></span> Načítám úlohu…</div>
+            <div class="muted small" id="pzInfo"></div>
+            <div class="pz-actions">
+              <button class="btn subtle" id="pzHint" type="button">Nápověda</button>
+              <button class="btn subtle" id="pzShow" type="button">Řešení</button>
+              <button class="btn green" id="pzNext" type="button">Další úloha</button>
+            </div>
+            <p class="muted tiny">Nápověda a řešení se počítají jako nevyřešená úloha. Do ratingu se počítá jen první pokus.</p>
+          </div>
+          <div class="card"><div class="card-head"><h2>Motiv</h2><button class="btn subtle sm" id="pzDaily" type="button">Úloha dne</button></div><div class="chips pz-themes" id="pzThemes"></div></div>
+          <div class="card"><div class="card-head"><h2>Poslední úlohy</h2></div><div class="pz-hist" id="pzHist"></div></div>
+          <p class="muted tiny">Úlohy pocházejí z otevřené databáze lichess.org (licence CC0).</p>
+        </div>
+        <div data-tp="openings" hidden>
+          <div id="opList"></div>
+          <div class="card op-run" id="opRun" hidden>
+            <div class="card-head"><h2 id="opTitle"></h2><button class="btn subtle sm" id="opBack" type="button">‹ Seznam</button></div>
+            <p class="small op-idea" id="opIdea"></p>
+            <div class="seg small-seg" id="opMode"><button data-om="learn" type="button">Naučit (s nápovědou)</button><button data-om="drill" type="button">Procvičit</button></div>
+            <div class="op-status" id="opStatus"></div>
+            <div class="op-moves" id="opMoves"></div>
+            <div class="pz-actions"><button class="btn subtle" id="opHint" type="button">Nápověda</button><button class="btn green" id="opAgain" type="button">Znovu</button></div>
+            <p class="muted tiny" id="opProg"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section class="view" data-view="ladder" hidden>
   <div class="page">
     <h1>Žebříčky</h1>
     <div class="seg" id="ladderMode">
-      <button data-lm="overall" class="on">Celkový</button><button data-lm="bullet">Bullet</button><button data-lm="blitz">Blitz</button><button data-lm="rapid">Rapid</button><button data-lm="classical">Klasika</button>
+      <button data-lm="overall" class="on">Celkový</button><button data-lm="bullet">Bullet</button><button data-lm="blitz">Blitz</button><button data-lm="rapid">Rapid</button><button data-lm="classical">Klasika</button><button data-lm="puzzle">Úlohy</button>
     </div>
     <div class="seg small-seg" id="ladderSeg">
       <button data-ld="all" class="on">Všichni</button><button data-ld="friends">Přátelé</button>

@@ -4,6 +4,7 @@ import { ENGINES, getEngine } from './engines.js';
 import * as account from './account.js';
 import * as online from './online.js';
 import * as social from './social.js';
+import { SUPABASE_URL } from './config.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1969,7 +1970,10 @@ function renderProfile() {
   const p = PL.me;
   if (!p?.username) return;
   $('plName').textContent = p.username;
-  $('pAvatar').textContent = p.username[0].toUpperCase();
+  $('pAvatar').innerHTML = avatarInner(p);
+  $('plRanks').innerHTML = rankChips(p, true);
+  renderRankCard();
+  if (TR.tab === 'puzzles' && view() === 'train') renderPzSide();
   $('plRating').textContent = p.rating;
   $('plSub').textContent = p.games
     ? `${plural(p.games, 'hodnocená partie', 'hodnocené partie', 'hodnocených partií')} · V ${p.wins} / R ${p.draws} / P ${p.losses} · nejvyšší ${p.peak_rating}`
@@ -2023,7 +2027,7 @@ async function declineChallenge(id) {
   refreshSocial();
 }
 function friendRow(p, buttons) {
-  return `<div class="prow"><div class="pav">${initial(p.username)}</div><div class="pn plink" data-user="${esc(p.username)}"><b>${esc(p.username)}</b><small>${p.rating} · ${plural(p.games, 'partie', 'partie', 'partií')}</small></div>${buttons}</div>`;
+  return `<div class="prow"><div class="pav">${avatarInner(p)}</div><div class="pn plink" data-user="${esc(p.username)}"><b>${esc(p.username)}${rankChips(p)}</b><small>${p.rating} · ${plural(p.games, 'partie', 'partie', 'partií')}</small></div>${buttons}</div>`;
 }
 function renderFriends() {
   const fr = PL.fr;
@@ -2048,20 +2052,23 @@ async function loadLadder() {
   if (PL.ladderKey !== key) $('ladder').innerHTML = '<p class="muted small"><span class="spinner sm"></span> Načítám…</p>';
   try {
     const ids = PL.ld === 'friends' ? [PL.me.id, ...(PL.fr?.friends || []).map(p => p.id)] : null;
-    const rows = PL.lm === 'overall'
-      ? (ids ? await social.profilesById(ids) : await social.leaderboard())
+    const rows = PL.lm === 'overall' ? (ids ? await social.profilesById(ids) : await social.leaderboard())
+      : PL.lm === 'puzzle' ? (ids ? await social.profilesById(ids) : await social.puzzleLeaderboard())
       : await social.leaderboardMode(PL.lm, ids);
     if (PL.lm + PL.ld !== key) return;
     PL.ladderKey = key;
-    PL.ladder = rows.filter(r => r.games > 0 || r.id === PL.me.id).sort((a, b) => b.rating - a.rating || b.games - a.games);
+    PL.ladder = PL.lm === 'puzzle'
+      ? rows.filter(r => r.puzzles > 0 || r.id === PL.me.id).sort((a, b) => b.puzzle_rating - a.puzzle_rating || b.puzzles - a.puzzles)
+      : rows.filter(r => r.games > 0 || r.id === PL.me.id).sort((a, b) => b.rating - a.rating || b.games - a.games);
     renderLadder();
   } catch (e) { $('ladder').innerHTML = `<p class="small err">${esc(social.errorText(e))}</p>`; }
 }
 function renderLadder() {
   const rows = PL.ladder || [];
   $('ladder').innerHTML = rows.length ? rows.map((p, i) => `<div class="prow ${p.id === PL.me?.id ? 'me' : ''}" data-user="${esc(p.username)}">
-      <div class="rank ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div><div class="pav">${initial(p.username)}</div>
-      <div class="pn"><b>${esc(p.username)}</b><small>${plural(p.games, 'partie', 'partie', 'partií')} · V ${p.wins} / R ${p.draws} / P ${p.losses}</small></div><div class="prt">${p.rating}</div></div>`).join('')
+      <div class="rank ${i < 3 ? 'top' + (i + 1) : ''}">${i + 1}</div><div class="pav">${avatarInner(p)}</div>
+      <div class="pn"><b>${esc(p.username)}${rankChips(p)}</b><small>${PL.lm === 'puzzle' ? `${plural(p.puzzles, 'úloha', 'úlohy', 'úloh')} · úspěšnost ${p.puzzles ? Math.round((p.puzzles_won / p.puzzles) * 100) : 0} %` : `${plural(p.games, 'partie', 'partie', 'partií')} · V ${p.wins} / R ${p.draws} / P ${p.losses}`}</small></div><div class="prt">${PL.lm === 'puzzle' ? p.puzzle_rating : p.rating}</div></div>`).join('')
+    : PL.lm === 'puzzle' ? '<p class="muted small">Zatím nikdo nevyřešil žádnou úlohu. <a href="#/trenink">Buď první ›</a></p>'
     : `<p class="muted small">V ${PL.lm === 'overall' ? 'celkovém žebříčku' : 'módu ' + MODE_INFO[PL.lm][0]} zatím nikdo nemá dohranou hodnocenou partii. Buď první!</p>`;
 }
 function buildPlayers() {
@@ -2114,8 +2121,8 @@ function buildChallenges() {
 }
 
 // ================================================================ stránky: Domů, Hrát, Profil, Žebříčky, profil hráče
-const ROUTES = { '': 'home', hrat: 'play', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
-const VIEW_HASH = { home: '#/', play: '#/hrat', profile: '#/profil', ladder: '#/zebricky' };
+const ROUTES = { '': 'home', hrat: 'play', trenink: 'train', profil: 'profile', zebricky: 'ladder', hrac: 'player' };
+const VIEW_HASH = { home: '#/', play: '#/hrat', train: '#/trenink', profile: '#/profil', ladder: '#/zebricky' };
 const PROF_SUB = { '': 'overview', partie: 'games', statistiky: 'stats', uspechy: 'ach', pratele: 'friends' };
 const PROF_HASH = { overview: '#/profil', games: '#/profil/partie', stats: '#/profil/statistiky', ach: '#/profil/uspechy', friends: '#/profil/pratele' };
 const MODE_INFO = { overall: ['Celkový', ICON.trophy], bullet: ['Bullet', ICON.bolt], blitz: ['Blitz', ICON.flame], rapid: ['Rapid', ICON.clock], classical: ['Klasika', ICON.hourglass] };
@@ -2142,6 +2149,8 @@ function showView(v, sub = '') {
   if (v === 'ladder') loadLadder();
   if (v === 'player') openPlayer(sub);
   if (v === 'play') placeVideo();
+  if (v === 'train') showTrain(sub);
+  if (v !== 'train') TR.shown = false;
   renderChallengeBar();
 }
 
@@ -2333,7 +2342,7 @@ async function onlineSeek() {
 
 // --- profil jiného hráče
 async function openPlayer(name) {
-  $('opName').textContent = name || '?'; $('opAvatar').textContent = (name || '?')[0].toUpperCase();
+  $('opName').textContent = name || '?'; $('opAvatar').textContent = (name || '?')[0].toUpperCase(); $('opRanks').innerHTML = '';
   $('opRating').textContent = '–'; $('opSub').textContent = ''; $('opRatings').innerHTML = '';
   $('opGraph').innerHTML = ''; $('opActions').innerHTML = ''; plMsg('opMsg', '', '');
   if (!PL.me) { plMsg('opMsg', 'Profily hráčů uvidíš po přihlášení.', 'muted'); return; }
@@ -2342,7 +2351,7 @@ async function openPlayer(name) {
     if (!p) { plMsg('opMsg', 'Hráč s touhle přezdívkou neexistuje.'); return; }
     if (p.id === PL.me.id) { go('#/profil'); return; }
     PL.op = p;
-    $('opName').textContent = p.username; $('opAvatar').textContent = p.username[0].toUpperCase();
+    $('opName').textContent = p.username; $('opAvatar').innerHTML = avatarInner(p); $('opRanks').innerHTML = rankChips(p, true);
     $('opRating').textContent = p.rating;
     $('opSub').textContent = p.games ? `${plural(p.games, 'hodnocená partie', 'hodnocené partie', 'hodnocených partií')} · V ${p.wins} / R ${p.draws} / P ${p.losses} · nejvyšší ${p.peak_rating}` : 'Zatím žádná hodnocená partie';
     const fr = PL.fr || { friends: [], incoming: [], outgoing: [] }, has = l => l.some(f => f.id === p.id);
@@ -2554,7 +2563,7 @@ function renderChalFriends() {
     : !list.length ? `<div class="empty-friends"><p>Zatím nemáš žádné přátele.</p><form id="chalAdd" class="row join"><input id="chalAddIn" maxlength="20" placeholder="Přezdívka kamaráda" autocomplete="off" spellcheck="false"><button class="btn green" type="submit">Přidat</button></form><p class="muted small">Až žádost přijme, můžeš ho vyzvat. Nebo mu pošli odkaz níže.</p></div>`
     : !shown.length ? '<p class="muted small">Nikdo takový mezi přáteli.</p>'
     : shown.map(p => `<button type="button" class="pick ${CH.friend === p.id ? 'on' : ''}" data-pick="${esc(p.id)}">
-        <span class="pav">${initial(p.username)}</span><span class="pn"><b>${esc(p.username)}</b><small>${p.rating} · ${plural(p.games, 'partie', 'partie', 'partií')}</small></span><span class="check"></span></button>`).join('');
+        <span class="pav">${avatarInner(p)}</span><span class="pn"><b>${esc(p.username)}</b><small>${p.rating} · ${plural(p.games, 'partie', 'partie', 'partií')}</small></span><span class="check"></span></button>`).join('');
   const f = $('chalAdd');
   if (f) f.onsubmit = async e => {
     e.preventDefault();
@@ -2656,8 +2665,8 @@ function buildChallengeDialog() {
 function renderHomeFriends() {
   const fr = PL.fr?.friends || [];
   $('homeFriendsCard').hidden = !PL.me;
-  $('homeFriends').innerHTML = fr.length ? fr.slice(0, 6).map(p => `<div class="prow" data-user="${esc(p.username)}"><div class="pav">${initial(p.username)}</div>
-      <div class="pn"><b>${esc(p.username)}</b><small>${p.rating}</small></div><button class="btn green" data-vs="${esc(p.id)}">${ICON.swords}Vyzvat</button></div>`).join('')
+  $('homeFriends').innerHTML = fr.length ? fr.slice(0, 6).map(p => `<div class="prow" data-user="${esc(p.username)}"><div class="pav">${avatarInner(p)}</div>
+      <div class="pn"><b>${esc(p.username)}${rankChips(p)}</b><small>${p.rating}</small></div><button class="btn green" data-vs="${esc(p.id)}">${ICON.swords}Vyzvat</button></div>`).join('')
     : '<p class="muted small">Přidej kamarády podle přezdívky a vyzývej je na partii. <a href="#/profil/pratele">Přidat přítele ›</a></p>';
 }
 
@@ -2805,6 +2814,518 @@ function botSay(text) {
   setTimeout(() => el.remove(), 5000);
 }
 
+// ================================================================ profilové obrázky a hodnosti
+const AV_COLORS = [['#81b64c', '#3d6b1f'], ['#4fc1e9', '#1f5f9e'], ['#ac92ec', '#5a3fb0'], ['#ec87c0', '#a33a78'], ['#ffce54', '#c7861a'],
+  ['#fc6e51', '#b8322a'], ['#48cfad', '#1b7f6a'], ['#a0a4ab', '#4a4d52'], ['#5d9cec', '#2a4fa0'], ['#f6bb42', '#8a5a14'], ['#e8e6e3', '#9a9792'], ['#3a3835', '#1b1a18']];
+const AV_PIECES = 'knbrqp';
+const avatarUrl = p => `${SUPABASE_URL}/storage/v1/object/public/avatars/${p.id}.webp?v=${p.avatar.slice(2)}`;
+function avatarInner(p) {
+  const a = p?.avatar || '';
+  if (/^u:\d{1,15}$/.test(a) && /^[0-9a-f-]{36}$/.test(p.id || '')) return `<img src="${avatarUrl(p)}" alt="" loading="lazy">`;
+  const m = /^p:([kqrbnp])-(\d{1,2})$/.exec(a);
+  if (m) {
+    const [c1, c2] = AV_COLORS[+m[2] % AV_COLORS.length];
+    return `<span class="av-p" style="background:linear-gradient(150deg,${c1},${c2})">${UNI[m[1]]}\uFE0E</span>`;
+  }
+  return initial(p?.username);
+}
+// Hodnost podle nejvyššího ratingu (vlastní odznáčky s figurkami)
+const RANKS = [[0, 'Nováček', 'p', '#9a9792'], [600, 'Pěšák', 'p', '#c98a54'], [800, 'Jezdec', 'n', '#7fb069'], [1000, 'Střelec', 'b', '#4fc1e9'],
+  [1200, 'Věž', 'r', '#9b87f0'], [1500, 'Dáma', 'q', '#ec87c0'], [1800, 'Král', 'k', '#ffb547'], [2000, 'Mistr', 'k', '#ffd24a'], [2300, 'Velmistr', 'k', '#8fe8ff']];
+const PZ_RANKS = [[0, 'Řešitel', '#9a9792'], [800, 'Bystrý řešitel', '#7fb069'], [1200, 'Taktik', '#4fc1e9'], [1600, 'Mistr kombinací', '#ec87c0'], [2000, 'Génius', '#ffd24a']];
+const rankOf = (list, r) => { let k = 0; list.forEach((x, i) => { if (r >= x[0]) k = i; }); return k; };
+const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg>';
+function rankChips(p, big = false) {
+  let h = '';
+  if (p?.games > 0) {
+    const [, name, pc, col] = RANKS[rankOf(RANKS, p.peak_rating)];
+    h += `<span class="rank-chip" style="--rc:${col}" title="Hodnost ${name} – nejvyšší rating ${p.peak_rating}"><i>${UNI[pc]}\uFE0E</i>${big ? name : ''}</span>`;
+  }
+  if (p?.puzzles > 0) {
+    const [, name, col] = PZ_RANKS[rankOf(PZ_RANKS, p.puzzle_peak)];
+    h += `<span class="rank-chip pz" style="--rc:${col}" title="${name} – nejvyšší rating úloh ${p.puzzle_peak}"><i>${BULB}</i>${big ? name : ''}</span>`;
+  }
+  return h;
+}
+function renderRankCard() {
+  const p = PL.me, el = $('rankCard');
+  if (!p?.username) { el.hidden = true; return; }
+  const row = (list, r, played, label, icon) => {
+    const i = rankOf(list, r), cur = list[i], next = list[i + 1];
+    const col = cur[3] || cur[2], pc = list === RANKS ? `<i>${UNI[cur[2]]}\uFE0E</i>` : `<i>${icon}</i>`;
+    const f = next ? Math.max(0, Math.min(1, (r - cur[0]) / (next[0] - cur[0]))) : 1;
+    return `<div class="rk-row"><span class="rank-chip big" style="--rc:${col}">${pc}</span><div class="rk-main">
+      <div><small class="muted">${label}</small> <b>${played ? cur[1] : '–'}</b></div>
+      <div class="ach-bar"><i style="width:${played ? (f * 100).toFixed(0) : 0}%;background:${col}"></i></div>
+      <small class="muted">${!played ? (list === RANKS ? 'Odehraj hodnocenou online partii.' : 'Vyřeš první úlohu v Tréninku.') : next ? `${r} · další hodnost ${next[1]} od ${next[0]}` : `${r} · nejvyšší hodnost!`}</small></div></div>`;
+  };
+  el.hidden = false;
+  el.innerHTML = row(RANKS, p.peak_rating, p.games > 0, 'Hodnost', '') + row(PZ_RANKS, p.puzzle_peak, p.puzzles > 0, 'Úlohy', BULB);
+}
+// --- výběr obrázku
+const AVD = { piece: 'n', color: 0, photo: null, busy: false };
+function openAvatarDlg() {
+  const p = PL.me;
+  if (!p?.username) return;
+  const m = /^p:([kqrbnp])-(\d{1,2})$/.exec(p.avatar || '');
+  Object.assign(AVD, { piece: m ? m[1] : 'n', color: m ? +m[2] : 0, photo: null });
+  $('avPieces').innerHTML = [...AV_PIECES].map(k => `<button type="button" data-avp="${k}">${UNI[k]}\uFE0E</button>`).join('');
+  $('avColors').innerHTML = AV_COLORS.map(([a, b], i) => `<button type="button" data-avc="${i}" style="background:linear-gradient(150deg,${a},${b})"></button>`).join('');
+  $('avMsg').textContent = '';
+  $('avDlg').hidden = false;
+  renderAvatarDlg();
+}
+function renderAvatarDlg() {
+  document.querySelectorAll('[data-avp]').forEach(b => b.classList.toggle('on', b.dataset.avp === AVD.piece));
+  document.querySelectorAll('[data-avc]').forEach(b => b.classList.toggle('on', +b.dataset.avc === AVD.color));
+  $('avPreview').innerHTML = AVD.photo ? `<img src="${AVD.photo.url}" alt="">` : avatarInner({ avatar: `p:${AVD.piece}-${AVD.color}` });
+}
+async function photoBlob(file) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas');
+  c.width = c.height = 256;
+  c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 256, 256);
+  for (const t of ['image/webp', 'image/jpeg']) {
+    const b = await new Promise(r => c.toBlob(r, t, 0.85));
+    if (b && b.type === t && b.size < 200000) return b;
+  }
+  throw new Error('image_fail');
+}
+async function saveAvatar(value) {
+  if (AVD.busy) return;
+  AVD.busy = true; $('avSave').disabled = true;
+  try {
+    if (value === undefined) {
+      if (AVD.photo) { await social.uploadAvatar(PL.me.id, AVD.photo.blob); value = 'u:' + Date.now(); }
+      else value = `p:${AVD.piece}-${AVD.color}`;
+    }
+    const p = await social.setAvatar(value);
+    PL.me = { ...PL.me, ...p };
+    $('avDlg').hidden = true;
+    renderProfile(); refreshSocial();
+    toast('Profilový obrázek uložen', 'ok');
+  } catch (e) { plMsg('avMsg', /image_fail/.test(e?.message) ? 'Tenhle obrázek se nepodařilo zpracovat. Zkus jiný (JPG nebo PNG).' : social.errorText(e)); }
+  AVD.busy = false; $('avSave').disabled = false;
+}
+function buildAvatarDlg() {
+  $('pAvatar').onclick = () => ($('avDlg').hidden ? openAvatarDlg() : ($('avDlg').hidden = true));
+  $('avClose').onclick = () => { $('avDlg').hidden = true; };
+  $('avPieces').onclick = e => { const b = e.target.closest('[data-avp]'); if (b) { AVD.piece = b.dataset.avp; AVD.photo = null; renderAvatarDlg(); } };
+  $('avColors').onclick = e => { const b = e.target.closest('[data-avc]'); if (b) { AVD.color = +b.dataset.avc; AVD.photo = null; renderAvatarDlg(); } };
+  $('avFile').onchange = async () => {
+    const f = $('avFile').files[0];
+    $('avFile').value = '';
+    if (!f) return;
+    try {
+      const blob = await photoBlob(f);
+      AVD.photo = { blob, url: URL.createObjectURL(blob) };
+      plMsg('avMsg', 'Fotka je připravená – ulož ji tlačítkem Uložit. Uvidí ji všichni přihlášení hráči.', 'muted');
+      renderAvatarDlg();
+    } catch { plMsg('avMsg', 'Tenhle obrázek se nepodařilo načíst. Zkus jiný (JPG nebo PNG).'); }
+  };
+  $('avSave').onclick = () => saveAvatar();
+  $('avRemove').onclick = () => saveAvatar(null);
+}
+
+// ================================================================ trénink: malá šachovnice pro úlohy a zahájení
+const TB = { chess: new Chess(), orient: 'w', side: 'w', sel: null, last: null, hint: null, flash: null, locked: true, onMove: null };
+let tSq = {};
+function tBuild() {
+  const el = $('tBoard');
+  el.innerHTML = ''; tSq = {};
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+    const r = TB.orient === 'w' ? 7 - row : row, f = TB.orient === 'w' ? col : 7 - col, sq = FILES[f] + (r + 1);
+    const d = document.createElement('div');
+    d.className = 'sq ' + ((r + f) % 2 ? 'l' : 'd');
+    d.dataset.sq = sq;
+    if (cfg.coords && col === 0) d.insertAdjacentHTML('beforeend', `<span class="co r">${r + 1}</span>`);
+    if (cfg.coords && row === 7) d.insertAdjacentHTML('beforeend', `<span class="co f">${FILES[f]}</span>`);
+    el.appendChild(d); tSq[sq] = d;
+  }
+  tRender();
+}
+function tRender() {
+  const g = TB.chess, targets = new Map();
+  if (TB.sel && cfg.dots) for (const m of g.moves({ square: TB.sel, verbose: true })) targets.set(m.to, !!m.captured);
+  let checkSq = null;
+  if (g.inCheck()) for (const row of g.board()) for (const p of row) if (p && p.type === 'k' && p.color === g.turn()) checkSq = p.square;
+  for (const sq in tSq) {
+    const el = tSq[sq];
+    el.classList.remove('hl', 'sel', 'dot', 'ring', 'check', 'hint', 'hint-to', 'good', 'bad');
+    if (TB.last && (sq === TB.last.from || sq === TB.last.to)) el.classList.add('hl');
+    if (sq === TB.sel) el.classList.add('sel');
+    if (targets.has(sq)) el.classList.add(targets.get(sq) ? 'ring' : 'dot');
+    if (sq === checkSq) el.classList.add('check');
+    if (TB.hint && sq === TB.hint.from) el.classList.add('hint');
+    if (TB.hint?.to && sq === TB.hint.to) el.classList.add('hint-to');
+    if (TB.flash && sq === TB.flash.sq) el.classList.add(TB.flash.cls);
+    const p = g.get(sq);
+    let pe = el.querySelector('.piece');
+    if (p) { if (!pe) { pe = document.createElement('div'); el.appendChild(pe); } setPieceLook(pe, p); } else if (pe) pe.remove();
+  }
+}
+function tSetOrient(o) { if (TB.orient !== o || !Object.keys(tSq).length) { TB.orient = o; tBuild(); } else tRender(); }
+// tah hráče: vybere správnou proměnu (podle očekávaného tahu), jinak dámu
+function tTry(from, to) {
+  const ms = TB.chess.moves({ square: from, verbose: true }).filter(m => m.to === to);
+  if (!ms.length) return false;
+  const want = TB.promo?.(from, to);
+  const m = ms.find(x => !x.promotion) || ms.find(x => x.promotion === want) || ms.find(x => x.promotion === 'q');
+  TB.sel = null;
+  TB.onMove?.(m);
+  return true;
+}
+let tDrag = null;
+function buildTBoard() {
+  const el = $('tBoard');
+  el.addEventListener('pointerdown', e => {
+    const sqEl = e.target.closest('.sq');
+    if (!sqEl || TB.locked) return;
+    e.preventDefault();
+    const sq = sqEl.dataset.sq, p = TB.chess.get(sq);
+    if (TB.sel && TB.sel !== sq && tTry(TB.sel, sq)) return;
+    if (!p || p.color !== TB.chess.turn() || p.color !== TB.side) { TB.sel = null; tRender(); return; }
+    const was = TB.sel === sq;
+    TB.sel = sq; tRender();
+    const pe = sqEl.querySelector('.piece');
+    if (!pe) return;
+    const size = sqEl.getBoundingClientRect().width, ghost = document.createElement('div');
+    ghost.className = 'ghost ' + [...pe.classList].filter(c => c !== 'piece').join(' ');
+    ghost.style.cssText = `width:${size}px;height:${size}px;font-size:${size * 0.78}px;background-image:${pe.style.backgroundImage}`;
+    ghost.textContent = pe.textContent;
+    document.body.appendChild(ghost);
+    pe.classList.add('ghost-src');
+    tDrag = { from: sq, ghost, pe, size, was, moved: false, x0: e.clientX, y0: e.clientY };
+    tMoveGhost(e);
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e => { if (tDrag) { if (Math.hypot(e.clientX - tDrag.x0, e.clientY - tDrag.y0) > 4) tDrag.moved = true; tMoveGhost(e); } });
+  el.addEventListener('pointerup', e => {
+    if (!tDrag) return;
+    const d = tDrag; tDrag = null;
+    d.ghost.remove(); d.pe.classList.remove('ghost-src');
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('#tBoard .sq');
+    if (t && t.dataset.sq !== d.from) { if (!tTry(d.from, t.dataset.sq)) { TB.sel = null; tRender(); } return; }
+    if (!d.moved && d.was) { TB.sel = null; tRender(); }
+  });
+  el.addEventListener('pointercancel', () => { if (tDrag) { tDrag.ghost.remove(); tDrag.pe.classList.remove('ghost-src'); tDrag = null; } });
+}
+function tMoveGhost(e) { tDrag.ghost.style.left = e.clientX - tDrag.size / 2 + 'px'; tDrag.ghost.style.top = e.clientY - tDrag.size / 2 + 'px'; }
+function tFlash(sq, cls, ms = 700) { TB.flash = { sq, cls }; tRender(); setTimeout(() => { if (TB.flash?.sq === sq) { TB.flash = null; tRender(); } }, ms); }
+const uciMove = (c, u) => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined });
+function tApply(m) { const mv = TB.chess.move(m); TB.last = mv; TB.sel = null; moveSound(mv); tRender(); return mv; }
+
+// ================================================================ úlohy (lichess.org, CC0)
+const PZ_THEMES = [['mix', 'Mix'], ['mateIn1', 'Mat 1 tahem'], ['mateIn2', 'Mat 2 tahy'], ['mateIn3', 'Mat 3 tahy'], ['fork', 'Vidlička'],
+  ['pin', 'Vazba'], ['skewer', 'Rentgen'], ['discoveredAttack', 'Odtažný útok'], ['sacrifice', 'Oběť'], ['hangingPiece', 'Visící figura'],
+  ['opening', 'Zahájení'], ['middlegame', 'Střední hra'], ['endgame', 'Koncovka']];
+const PZ_WORD = Object.fromEntries(PZ_THEMES.concat([['short', 'Krátká'], ['long', 'Dlouhá'], ['veryLong', 'Velmi dlouhá'], ['crushing', 'Drtivá'],
+  ['advantage', 'Výhoda'], ['mate', 'Mat'], ['oneMove', 'Jeden tah'], ['backRankMate', 'Mat na poslední řadě'], ['kingsideAttack', 'Útok na krále'],
+  ['promotion', 'Proměna'], ['deflection', 'Odlákání'], ['attraction', 'Vlákání'], ['defensiveMove', 'Obranný tah'], ['quietMove', 'Tichý tah'],
+  ['pawnEndgame', 'Pěšcová koncovka'], ['rookEndgame', 'Věžová koncovka'], ['trappedPiece', 'Chycená figura'], ['exposedKing', 'Odkrytý král'],
+  ['clearance', 'Uvolnění'], ['intermezzo', 'Mezitah'], ['zugzwang', 'Nevýhoda tahu'], ['doubleCheck', 'Dvojitý šach'], ['xRayAttack', 'Rentgen']]));
+const PZ = {
+  cur: null, sol: [], step: 0, failed: false, done: false, sent: false, before: 0, queue: null, loading: false, tok: 0,
+  theme: localStorage.getItem('sachy.pzTheme') || 'mix',
+  local: Object.assign({ rating: 400, peak: 400, n: 0, won: 0 }, JSON.parse(localStorage.getItem('sachy.pz') || '{}')),
+  hist: JSON.parse(localStorage.getItem('sachy.pzHist') || '[]'),
+  seen: JSON.parse(localStorage.getItem('sachy.pzSeen') || '[]'),
+};
+const pzLogged = () => !!PL.me?.username;
+const pzRating = () => (pzLogged() ? PL.me.puzzle_rating : PZ.local.rating);
+const pzDifficulty = r => (r < 1050 ? 'easiest' : r < 1350 ? 'easier' : r < 1650 ? 'normal' : r < 1950 ? 'harder' : 'hardest');
+async function pzFetch(daily = false) {
+  const q = PZ.theme !== 'mix' ? `angle=${PZ.theme}&` : '';
+  const url = daily ? 'https://lichess.org/api/puzzle/daily' : `https://lichess.org/api/puzzle/next?${q}difficulty=${pzDifficulty(pzRating())}`;
+  const r = await fetch(url, { headers: { Accept: 'application/json' }, referrerPolicy: 'no-referrer', credentials: 'omit' });
+  if (r.status === 429) throw new Error('rate');
+  if (!r.ok) throw new Error('http ' + r.status);
+  const d = await r.json();
+  if (!d?.puzzle?.solution?.length) throw new Error('bad');
+  return d;
+}
+function pzPrefetch() { if (!PZ.queue) PZ.queue = pzFetch().catch(() => null); }
+async function pzLoad(daily = false) {
+  if (PZ.loading) return;
+  PZ.loading = true;
+  const tok = ++PZ.tok;
+  TB.locked = true; TB.hint = null;
+  $('pzTurn').innerHTML = '<span class="spinner sm"></span> Načítám úlohu…'; $('pzInfo').textContent = ''; $('pzDelta').textContent = '';
+  let d = null;
+  try {
+    if (!daily && PZ.queue) { d = await PZ.queue; PZ.queue = null; }
+    if (!d) d = await pzFetch(daily);
+  } catch (e) {
+    PZ.loading = false;
+    $('pzTurn').textContent = e.message === 'rate' ? 'Lichess teď posílá moc úloh najednou – zkus to za minutu.' : 'Úlohu se nepodařilo načíst. Zkontroluj připojení k internetu.';
+    return;
+  }
+  PZ.loading = false;
+  if (tok !== PZ.tok) return;
+  const pz = d.puzzle;
+  // pozice před posledním tahem soupeře (aby bylo vidět, co zahrál), jinak rovnou FEN úlohy
+  let start = null, last = null;
+  try {
+    const c = new Chess(), sans = (d.game?.pgn || '').trim().split(/\s+/);
+    for (const s of sans.slice(0, -1)) c.move(s);
+    const before = c.fen(), mv = c.move(sans.at(-1));
+    if (!pz.fen || c.fen().split(' ').slice(0, 4).join(' ') === pz.fen.split(' ').slice(0, 4).join(' ')) { start = before; last = mv; }
+  } catch { /* použijeme FEN */ }
+  Object.assign(PZ, { cur: pz, sol: pz.solution, step: 0, failed: false, done: false, sent: false, daily, before: pzRating() });
+  const fen = start ? null : pz.fen;
+  TB.chess = new Chess(start || fen);
+  const side = start ? (last.color === 'w' ? 'b' : 'w') : TB.chess.turn();
+  TB.side = side; TB.last = null; TB.sel = null; TB.flash = null;
+  TB.promo = pzPromo;
+  TB.onMove = pzMove;
+  tSetOrient(side);
+  const themes = (pz.themes || []).map(t => PZ_WORD[t]).filter(Boolean).slice(0, 3);
+  $('pzInfo').textContent = `${daily ? 'Úloha dne · ' : ''}Rating úlohy ${pz.rating}${themes.length ? ' · ' + themes.join(', ') : ''}`;
+  const go = () => {
+    if (tok !== PZ.tok) return;
+    TB.locked = false;
+    $('pzTurn').innerHTML = `<span class="turn-dot ${side}"></span> Najdi nejlepší tah za ${side === 'w' ? 'bílé' : 'černé'}`;
+  };
+  if (last) { tRender(); setTimeout(() => { if (tok !== PZ.tok) return; tApply({ from: last.from, to: last.to, promotion: last.promotion }); go(); }, 600); }
+  else go();
+  pzPrefetch();
+}
+function pzPromo(f, t) { const u = PZ.sol[PZ.step] || ''; return u.slice(0, 4) === f + t ? u[4] : null; }
+function pzMove(m) {
+  if (PZ.done) return;
+  const want = PZ.sol[PZ.step], u = m.from + m.to + (m.promotion || '');
+  const test = new Chess(TB.chess.fen()); test.move(m);
+  const ok = u === want || (PZ.step === PZ.sol.length - 1 && test.isCheckmate());
+  if (!ok) {
+    tApply(m); TB.locked = true;
+    tFlash(m.to, 'bad', 650);
+    $('pzTurn').innerHTML = '<span class="pz-x">✕</span> To není ono – zkus to znovu.';
+    if (!PZ.failed) { PZ.failed = true; pzSubmit(false); }
+    const tok = PZ.tok;
+    setTimeout(() => { if (tok !== PZ.tok) return; TB.chess.undo(); TB.last = null; TB.locked = false; tRender(); }, 650);
+    return;
+  }
+  tApply(m); tFlash(m.to, 'good', 500);
+  PZ.step++;
+  if (PZ.step >= PZ.sol.length) return pzSolved();
+  TB.locked = true;
+  $('pzTurn').innerHTML = '<span class="pz-ok">✓</span> Správně! Pokračuj…';
+  const tok = PZ.tok;
+  setTimeout(() => {
+    if (PZ.done || tok !== PZ.tok) return;
+    const mv = uciMove(TB.chess, PZ.sol[PZ.step]); TB.last = mv; moveSound(mv); PZ.step++; TB.locked = false; tRender();
+    $('pzTurn').innerHTML = `<span class="turn-dot ${TB.side}"></span> Najdi další nejlepší tah`;
+  }, 450);
+}
+function pzSolved() {
+  PZ.done = true; TB.locked = true; TB.hint = null; tRender();
+  $('pzTurn').innerHTML = PZ.failed ? '<span class="pz-ok">✓</span> Dořešeno – příště to půjde napoprvé!' : '<span class="pz-ok">✓</span> Vyřešeno!';
+  if (!PZ.failed) pzSubmit(true);
+  $('pzNext').focus();
+}
+async function pzSubmit(win) {
+  if (PZ.sent || !PZ.cur) return;
+  PZ.sent = true;
+  const pz = PZ.cur, id = pz.id;
+  PZ.hist = [{ id, r: pz.rating, w: win }, ...PZ.hist.filter(h => h.id !== id)].slice(0, 24);
+  localStorage.setItem('sachy.pzHist', JSON.stringify(PZ.hist));
+  const before = pzRating();
+  if (pzLogged()) {
+    try { const p = await social.puzzleResult(id, pz.rating, win); PL.me = { ...PL.me, ...p }; renderRankCard(); }
+    catch { /* rating se započítá jindy */ }
+  } else if (!PZ.seen.includes(id)) {
+    const L = PZ.local, k = L.n < 20 ? 60 : 30, e = 1 / (1 + 10 ** ((pz.rating - L.rating) / 400));
+    L.rating = Math.max(100, Math.round(L.rating + k * ((win ? 1 : 0) - e))); L.peak = Math.max(L.peak, L.rating); L.n++; if (win) L.won++;
+    PZ.seen = [...PZ.seen.slice(-499), id];
+    localStorage.setItem('sachy.pz', JSON.stringify(L)); localStorage.setItem('sachy.pzSeen', JSON.stringify(PZ.seen));
+  }
+  const d = pzRating() - before;
+  $('pzDelta').textContent = d ? signedDelta(d) : '';
+  $('pzDelta').className = d > 0 ? 'up' : d < 0 ? 'down' : '';
+  renderPzSide();
+  checkAchievements();
+}
+function pzHint() {
+  if (PZ.done || !PZ.cur || TB.locked) return;
+  const u = PZ.sol[PZ.step];
+  if (!PZ.failed) { PZ.failed = true; pzSubmit(false); }
+  TB.hint = TB.hint?.from === u.slice(0, 2) ? { from: u.slice(0, 2), to: u.slice(2, 4) } : { from: u.slice(0, 2) };
+  tRender();
+}
+async function pzShow() {
+  if (PZ.done || !PZ.cur) return;
+  if (!PZ.failed) { PZ.failed = true; pzSubmit(false); }
+  PZ.done = true; TB.locked = true; TB.hint = null;
+  const tok = PZ.tok;
+  $('pzTurn').textContent = 'Řešení:';
+  while (PZ.step < PZ.sol.length) {
+    await sleep(550);
+    if (tok !== PZ.tok) return;
+    const mv = uciMove(TB.chess, PZ.sol[PZ.step]); TB.last = mv; moveSound(mv); PZ.step++; tRender();
+  }
+}
+function renderPzSide() {
+  const logged = pzLogged(), n = logged ? PL.me.puzzles : PZ.local.n, won = logged ? PL.me.puzzles_won : PZ.local.won, peak = logged ? PL.me.puzzle_peak : PZ.local.peak;
+  $('pzRating').textContent = pzRating();
+  $('pzStats').innerHTML = `<span><b>${n}</b><small>${n === 1 ? 'úloha' : n >= 2 && n <= 4 ? 'úlohy' : 'úloh'}</small></span><span><b>${n ? Math.round((won / n) * 100) : 0} %</b><small>úspěšnost</small></span><span><b>${peak}</b><small>nejvyšší</small></span>`
+    + (logged ? '' : '<p class="muted tiny">Bez přihlášení se rating úloh ukládá jen v tomhle zařízení.</p>');
+  $('pzThemes').innerHTML = PZ_THEMES.map(([id, n]) => `<button type="button" data-pzt="${id}" class="${PZ.theme === id ? 'on' : ''}">${n}</button>`).join('');
+  $('pzHist').innerHTML = PZ.hist.length ? PZ.hist.map(h => `<a class="${h.w ? 'w' : 'l'}" href="https://lichess.org/training/${esc(h.id)}" target="_blank" rel="noopener noreferrer" title="Úloha ${esc(h.id)} · rating ${h.r}">${h.r}</a>`).join('')
+    : '<p class="muted small">Zatím žádné.</p>';
+}
+
+// ================================================================ trénink zahájení
+// Hlavní varianty známých zahájení (fakta, vlastní popisy)
+const OPENINGS = [
+  { id: 'italian', name: 'Italská hra', eco: 'C50', side: 'w', moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+ Bd2 Bxd2+ Nbxd2 d5 exd5 Nxd5 Qb3', idea: 'Střelec míří na slabé pole f7, pěšci c3 a d4 staví silný střed.' },
+  { id: 'ruy', name: 'Španělská hra', eco: 'C84', side: 'w', moves: 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3', idea: 'Tlak na jezdce c6, který brání pěšce e5. Bílý pomalu chystá d4.' },
+  { id: 'scotch', name: 'Skotská hra', eco: 'C45', side: 'w', moves: 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qf6 c3 Nge7 Bc4', idea: 'Bílý hned otevře střed tahem d4 a získá volnou hru pro figury.' },
+  { id: 'london', name: 'Londýnský systém', eco: 'D02', side: 'w', moves: 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3', idea: 'Pevná sestava, kterou jde hrát skoro proti čemukoli: střelec f4, pěšci c3–d4–e3.' },
+  { id: 'qgd', name: 'Dámský gambit', eco: 'D53', side: 'w', moves: 'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1', idea: 'Pěšec c4 nabízí výměnu za černého pěšce d5 a bojuje o střed.' },
+  { id: 'english', name: 'Anglická hra', eco: 'A29', side: 'w', moves: 'c4 e5 Nc3 Nf6 Nf3 Nc6 g3 d5 cxd5 Nxd5 Bg2 Nb6 O-O Be7 d3', idea: 'Obrácená sicilská: bílý ovládá pole d5 z křídla a střelec g2 míří přes celou desku.' },
+  { id: 'kingsgambit', name: 'Královský gambit', eco: 'C39', side: 'w', moves: 'e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 Bc4 d5 exd5 Bd6 d4', idea: 'Bílý obětuje pěšce za rychlý vývin a otevřený sloupec f proti černému králi.' },
+  { id: 'najdorf', name: 'Sicilská – Najdorf', eco: 'B90', side: 'b', moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5 Nb3 Be6 f3 Be7', idea: 'Tah a6 hlídá pole b5 a připravuje hru na dámském křídle. Ostrá a bohatá varianta.' },
+  { id: 'dragon', name: 'Sicilská – Dračí', eco: 'B76', side: 'b', moves: 'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7 f3 O-O Qd2 Nc6', idea: 'Fianchetto střelce na g7 – „drak“ míří po dlouhé diagonále až na b2.' },
+  { id: 'french', name: 'Francouzská obrana', eco: 'C13', side: 'b', moves: 'e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7 f4 O-O Nf3 c5', idea: 'Pevný řetěz pěšců e6–d5. Černý pak útočí na bílý střed tahy c5 a f6.' },
+  { id: 'caro', name: 'Caro-Kann', eco: 'B19', side: 'b', moves: 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7', idea: 'Bezpečná obrana: černý střelec vyjde ven dřív, než ho zavřou pěšci.' },
+  { id: 'scandi', name: 'Skandinávská obrana', eco: 'B01', side: 'b', moves: 'e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 Bf5 Bc4 e6 Bd2 c6', idea: 'Černý hned napadne pěšce e4 a dáma ustoupí na a5, odkud vazbí jezdce.' },
+  { id: 'petroff', name: 'Petrovova obrana', eco: 'C42', side: 'b', moves: 'e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3 Nc6 O-O Be7', idea: 'Symetrická a velmi solidní obrana – černý napadne pěšce e4 místo obrany e5.' },
+  { id: 'twoknights', name: 'Obrana dvou jezdců', eco: 'C58', side: 'b', moves: 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6', idea: 'Proti útoku na f7 černý obětuje pěšce za rychlý vývin a iniciativu.' },
+  { id: 'kid', name: 'Královská indická', eco: 'E97', side: 'b', moves: 'd4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6 d5 Ne7', idea: 'Černý nechá bílého postavit velký střed a pak na něj zaútočí – často útokem na krále.' },
+  { id: 'slav', name: 'Slovanská obrana', eco: 'D17', side: 'b', moves: 'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5 e3 e6 Bxc4 Bb4 O-O O-O', idea: 'Pěšec c6 podpírá d5 a černý střelec se dostane ven na f5.' },
+  { id: 'nimzo', name: 'Nimcovičova indická', eco: 'E54', side: 'b', moves: 'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6', idea: 'Vazba jezdce c3 brání bílému v tahu e4. Černý ochotně vymění střelce za jezdce.' },
+];
+const OP = { cur: null, line: [], ply: 0, errors: 0, misses: 0, tok: 0, mode: localStorage.getItem('sachy.opMode') || 'learn',
+  prog: JSON.parse(localStorage.getItem('sachy.open') || '{}') };
+const opMastered = id => (OP.prog[id]?.clean || 0) >= 3;
+function renderOpList() {
+  const card = o => {
+    const pr = OP.prog[o.id] || {}, m = opMastered(o.id);
+    return `<button type="button" class="op-card ${m ? 'done' : ''}" data-op="${o.id}"><span class="ck ${o.side}"></span>
+      <span class="op-main"><b>${esc(o.name)}</b><small>${o.eco} · ${o.moves.split(' ').slice(0, 4).join(' ')}…</small></span>
+      <span class="op-pr">${m ? '<i class="op-star">★</i>' : `${Math.min(pr.clean || 0, 3)}/3`}</span></button>`;
+  };
+  const done = OPENINGS.filter(o => opMastered(o.id)).length;
+  $('opList').innerHTML = `<div class="card"><div class="card-head"><h2>Za bílé</h2><span class="muted small">zvládnuto ${done} / ${OPENINGS.length}</span></div><div class="op-list">${OPENINGS.filter(o => o.side === 'w').map(card).join('')}</div></div>
+    <div class="card"><div class="card-head"><h2>Za černé</h2></div><div class="op-list">${OPENINGS.filter(o => o.side === 'b').map(card).join('')}</div></div>
+    <p class="muted tiny">Zahájení je zvládnuté po třech bezchybných průchodech v režimu Procvičit. Postup se ukládá v tomhle zařízení.</p>`;
+  document.querySelectorAll('#opList .ck').forEach(e => { e.style.backgroundImage = `url(${pieceUrl(e.classList.contains('w') ? 'w' : 'b', 'k')})`; });
+}
+function opStart(id) {
+  const o = OPENINGS.find(x => x.id === id);
+  if (!o) return;
+  OP.tok++;
+  Object.assign(OP, { cur: o, line: o.moves.split(' '), ply: 0, errors: 0, misses: 0 });
+  TB.chess = new Chess(); TB.side = o.side; TB.last = null; TB.sel = null; TB.hint = null; TB.flash = null; TB.promo = null;
+  TB.onMove = opMove; TB.locked = true;
+  tSetOrient(o.side);
+  $('opList').hidden = true; $('opRun').hidden = false;
+  $('opTitle').textContent = `${o.name} (${o.eco})`; $('opIdea').textContent = o.idea;
+  document.querySelectorAll('#opMode button').forEach(b => b.classList.toggle('on', b.dataset.om === OP.mode));
+  renderOpRun();
+  opAuto();
+}
+function opAuto() {
+  const tok = OP.tok;
+  if (OP.ply >= OP.line.length) return opDone();
+  if (TB.chess.turn() !== OP.cur.side) {
+    TB.locked = true;
+    setTimeout(() => { if (tok !== OP.tok) return; tApply(OP.line[OP.ply]); OP.ply++; renderOpRun(); opAuto(); }, 420);
+    return;
+  }
+  TB.locked = false; OP.misses = 0;
+  TB.hint = OP.mode === 'learn' ? opHintSquares() : null;
+  tRender(); renderOpRun();
+}
+function opHintSquares() { const m = new Chess(TB.chess.fen()).move(OP.line[OP.ply]); return { from: m.from, to: m.to }; }
+function opMove(m) {
+  if (m.san === OP.line[OP.ply]) {
+    TB.hint = null; tApply(m); tFlash(m.to, 'good', 400); OP.ply++; renderOpRun(); opAuto();
+    return;
+  }
+  OP.errors++; OP.misses++;
+  tApply(m); TB.locked = true; tFlash(m.to, 'bad', 600);
+  $('opStatus').innerHTML = '<span class="pz-x">✕</span> V této variantě se hraje jiný tah.';
+  const tok = OP.tok;
+  setTimeout(() => { if (tok !== OP.tok) return; TB.chess.undo(); TB.last = null; TB.locked = false; if (OP.misses >= 2) TB.hint = opHintSquares(); tRender(); }, 600);
+}
+function opDone() {
+  TB.locked = true; TB.hint = null; tRender();
+  const o = OP.cur, pr = OP.prog[o.id] || { runs: 0, clean: 0 }, clean = OP.errors === 0 && OP.mode === 'drill', was = opMastered(o.id);
+  pr.runs++; if (clean) pr.clean++;
+  OP.prog[o.id] = pr; localStorage.setItem('sachy.open', JSON.stringify(OP.prog));
+  $('opStatus').innerHTML = `<span class="pz-ok">✓</span> ${clean ? 'Bez chyby!' : OP.mode === 'learn' ? 'Varianta prošlá. Teď ji zkus v režimu Procvičit.' : `Hotovo s ${plural(OP.errors, 'chybou', 'chybami', 'chybami')}.`}`;
+  if (!was && opMastered(o.id)) toast(`Zahájení zvládnuto: ${o.name}`, 'ok');
+  renderOpRun(true);
+  checkAchievements();
+}
+function renderOpRun(done = false) {
+  const o = OP.cur;
+  if (!o) return;
+  let h = '';
+  OP.line.forEach((s, i) => {
+    if (i % 2 === 0) h += `<span class="op-n">${i / 2 + 1}.</span>`;
+    const shown = i < OP.ply || done, next = i === OP.ply && !done;
+    h += `<span class="op-m ${shown ? '' : 'hid'} ${next ? 'next' : ''}">${shown ? s : OP.mode === 'learn' && next ? s : '···'}</span>`;
+  });
+  $('opMoves').innerHTML = h;
+  if (!done && !TB.locked) $('opStatus').innerHTML = `<span class="turn-dot ${o.side}"></span> Tvůj tah${OP.mode === 'learn' ? ' – zvýrazněný na desce' : ''}`;
+  else if (!done) $('opStatus').textContent = 'Soupeř táhne…';
+  const pr = OP.prog[o.id] || {};
+  $('opProg').textContent = opMastered(o.id) ? 'Zvládnuto ★' : `Bezchybné průchody v režimu Procvičit: ${Math.min(pr.clean || 0, 3)} / 3`;
+}
+
+// ================================================================ stránka Trénink
+const TR = { tab: 'puzzles', started: false };
+function setTrainTab(t) {
+  if (TR.tab === 'puzzles' && t !== 'puzzles' && PZ.cur) TR.pzSnap = { chess: TB.chess, last: TB.last, side: TB.side, locked: TB.locked, hint: TB.hint };
+  TR.tab = t;
+  document.querySelectorAll('#trTabs button').forEach(b => b.classList.toggle('on', b.dataset.tt === t));
+  document.querySelectorAll('[data-tp]').forEach(d => { d.hidden = d.dataset.tp !== t; });
+  if (t === 'puzzles') {
+    OP.tok++;
+    renderPzSide();
+    const snap = TR.pzSnap; TR.pzSnap = null;
+    if (PZ.cur && snap && (!snap.locked || PZ.done)) { Object.assign(TB, snap, { onMove: pzMove, promo: pzPromo, sel: null, flash: null }); tSetOrient(TB.side); }
+    else { PZ.cur = null; pzLoad(); }
+  } else {
+    PZ.tok++; PZ.loading = false;
+    if (OP.cur && !$('opRun').hidden) opStart(OP.cur.id);
+    else { $('opList').hidden = false; $('opRun').hidden = true; TB.chess = new Chess(); TB.last = null; TB.hint = null; TB.locked = true; tSetOrient('w'); renderOpList(); }
+  }
+}
+function showTrain(sub) {
+  if (!TR.started) { TR.started = true; tBuild(); }
+  const t = sub === 'zahajeni' ? 'openings' : 'puzzles';
+  if (t !== TR.tab || !TR.shown) setTrainTab(t);
+  TR.shown = true;
+}
+function buildTrain() {
+  buildTBoard();
+  document.querySelectorAll('#trTabs button').forEach(b => { b.onclick = () => go(b.dataset.tt === 'openings' ? '#/trenink/zahajeni' : '#/trenink'); });
+  $('pzNext').onclick = () => { PZ.cur = null; pzLoad(); };
+  $('pzHint').onclick = pzHint;
+  $('pzShow').onclick = pzShow;
+  $('pzDaily').onclick = () => pzLoad(true);
+  $('pzThemes').onclick = e => {
+    const b = e.target.closest('[data-pzt]');
+    if (!b || b.dataset.pzt === PZ.theme) return;
+    PZ.theme = b.dataset.pzt; localStorage.setItem('sachy.pzTheme', PZ.theme);
+    PZ.queue = null; renderPzSide(); pzLoad();
+  };
+  $('opList').onclick = e => { const b = e.target.closest('[data-op]'); if (b) opStart(b.dataset.op); };
+  $('opBack').onclick = () => { OP.tok++; OP.cur = null; setTrainTab('openings'); };
+  $('opAgain').onclick = () => OP.cur && opStart(OP.cur.id);
+  $('opHint').onclick = () => { if (OP.cur && !TB.locked && OP.ply < OP.line.length) { OP.errors++; TB.hint = opHintSquares(); tRender(); } };
+  $('opMode').onclick = e => {
+    const b = e.target.closest('[data-om]');
+    if (!b) return;
+    OP.mode = b.dataset.om; localStorage.setItem('sachy.opMode', OP.mode);
+    if (OP.cur) opStart(OP.cur.id);
+  };
+  document.querySelectorAll('[data-train]').forEach(b => { b.onclick = () => go('#/trenink'); });
+}
+
 // ================================================================ úspěchy (vlastní odznaky)
 // Počítají se z historie partií (účet), bilance proti botům a událostí v tomto zařízení (rozbory, trenér).
 const EV = Object.assign({ reviews: 0, brilliant: 0, coach: 0, reviewed: [] }, JSON.parse(localStorage.getItem('sachy.ev') || '{}'));
@@ -2844,6 +3365,8 @@ const GLYPH = {
   king: '<path d="M12 2.5v4M10 4.5h4M8.5 13a3.5 3.5 0 1 1 7 0l-1 5h-5ZM6.5 21h11"/>',
   brill: '<text x="12" y="17.5" text-anchor="middle" font-size="15" font-weight="900" fill="#fff" stroke="none" font-family="system-ui,sans-serif">!!</text>',
   draw: '<path d="M5 9.5h14M5 14.5h14"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>',
+  book: '<path d="M4 5.5C6.5 4 9.5 4 12 5.5 14.5 4 17.5 4 20 5.5v13c-2.5-1.5-5.5-1.5-8 0-2.5-1.5-5.5-1.5-8 0Z"/><path d="M12 5.5v13"/>',
   shield: '<path d="M12 3l7.5 3v6c0 4.6-3.3 7.6-7.5 9-4.2-1.4-7.5-4.4-7.5-9V6Z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
 };
 const glyph = k => GLYPH[k] || glyphOf(k);
@@ -2871,6 +3394,8 @@ const ACH = [
   { id: 'coach', cat: 'Zlepšování', name: 'Pilný žák', icon: 'coach', shape: 'square', col: ['#9be08a', '#4a9a3a'], tiers: [1, 10], goal: t => `Dohraj ${n1(t, 'partii', 'partie', 'partií')} s trenérem.`, val: () => EV.coach },
   { id: 'review', cat: 'Zlepšování', name: 'Analytik', icon: 'chart', shape: 'square', col: ['#8fb3ff', '#4a6fc0'], tiers: [1, 10, 50], goal: t => `Udělej rozbor ${n1(t, 'partie', 'partií', 'partií')}.`, val: () => EV.reviews },
   { id: 'brilliant', cat: 'Zlepšování', name: 'Brilantní mysl', icon: 'brill', shape: 'hex', col: ['#26c2b9', '#137a74'], tiers: [1, 5, 20], goal: t => `Zahraj ${n1(t, 'brilantní tah', 'brilantní tahy', 'brilantních tahů')} (pozná je rozbor).`, val: () => EV.brilliant },
+  { id: 'puzzles', cat: 'Zlepšování', name: 'Řešitel úloh', icon: 'bulb', shape: 'hex', col: ['#ffd166', '#c98a1a'], tiers: [10, 50, 200, 500], goal: t => `Vyřeš ${n1(t, 'úlohu', 'úlohy', 'úloh')} napoprvé.`, val: c => c.puzzles },
+  { id: 'openings', cat: 'Zlepšování', name: 'Teoretik', icon: 'book', shape: 'square', col: ['#a78bfa', '#5b3fb0'], tiers: [1, 5, 17], goal: t => `Zvládni ${n1(t, 'zahájení', 'zahájení', 'zahájení')} v Tréninku.`, val: c => c.openings },
   { id: 'accuracy', cat: 'Zlepšování', name: 'Ostrostřelec', icon: 'target', shape: 'circle', col: ['#4fc1e9', '#1f78a8'], tiers: [80, 90, 95], goal: t => `Zahraj partii s přesností aspoň ${t} %.`, val: c => c.bestAcc, fmt: v => Math.floor(v) + ' %' },
   { id: 'online', cat: 'Online a přátelé', name: 'Online bojovník', icon: 'globe', shape: 'circle', col: ['#4fc1e9', '#2a5f9e'], tiers: [1, 10, 50], goal: t => `Odehraj ${n1(t, 'online partii', 'online partie', 'online partií')}.`, val: c => c.online },
   { id: 'onlinewin', cat: 'Online a přátelé', name: 'Vítěz po síti', icon: 'swords', shape: 'shield', col: ['#a0d468', '#5a8f2a'], tiers: [1, 10, 25], goal: t => `Vyhraj ${n1(t, 'online partii', 'online partie', 'online partií')}.`, val: c => c.onlineWins },
@@ -2894,6 +3419,7 @@ function achContext() {
     clean: recs.some(([i, r]) => +i >= 7 && r.stars >= 3) ? 1 : 0, master: beaten.some(i => i >= 11) ? 1 : 0, titan: beaten.includes(15) ? 1 : 0,
     bestAcc: accs.length ? Math.max(...accs) : 0,
     online: g.filter(r => r.opponent === 'online').length, onlineWins: g.filter(r => r.opponent === 'online' && r.player_result === 'win').length,
+    puzzles: Math.max(PL.me?.puzzles_won || 0, PZ.local.won), openings: OPENINGS.filter(o => opMastered(o.id)).length,
     peak: PL.me?.peak_rating || 0, modes: (PL.ratings || []).filter(r => r.games > 0).length, friends: PL.fr?.friends?.length || 0,
   };
 }
@@ -3047,7 +3573,7 @@ buildCamera();
 buildSetup();
 buildPlayers();
 buildChallenges();
-buildPages();
+buildPages(); buildTrain(); buildAvatarDlg();
 buildChallengeDialog();
 buildAccount();
 setPhase('setup');

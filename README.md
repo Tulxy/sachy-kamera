@@ -122,3 +122,5 @@ Při změně souborů zvyš číslo `CACHE` v `sw.js`, ať se stará mezipaměť
 - Volba **Počítač přemýšlí jako člověk**: bot netáhne okamžitě, čas na tah si bere podle tempa, fáze partie a složitosti pozice.
 - Bilance proti botům se po přihlášení synchronizuje přes účet.
 - **Úspěchy:** 21 vlastních odznaků ve stupních bronz/stříbro/zlato/platina (partie, boti, zlepšování, online a přátelé), oznámení při odemčení. Vše se po přihlášení synchronizuje přes účet. Statistiky mají karty ratingů, prstenec výher, série a přehled soupeřů.
+- **Trénink:** úlohy „najdi nejlepší tah“ z otevřené databáze lichess.org (CC0) s vlastním ratingem úloh, motivy (mat, vidlička, vazba…) a úlohou dne; trénink 17 zahájení za bílé i černé (režim Naučit s nápovědou a Procvičit).
+- **Profil:** vlastní profilový obrázek (figurka a barva, nebo nahraná fotka) a odznaky hodností podle nejvyššího ratingu (Pěšák → Velmistr) a ratingu úloh. Žebříček má i pořadí v úlohách.

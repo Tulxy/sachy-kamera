@@ -872,3 +872,79 @@ create policy "user_stats own insert" on public.user_stats for insert to authent
 create policy "user_stats own update" on public.user_stats for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 revoke all on public.user_stats from anon, public;
 grant select, insert, update on public.user_stats to authenticated;
+
+-- =====================================================================
+-- Profilový obrázek, rating úloh a úložiště fotek. Spustitelné opakovaně.
+-- =====================================================================
+alter table public.profiles add column if not exists avatar text;
+alter table public.profiles drop constraint if exists profiles_avatar_check;
+alter table public.profiles add constraint profiles_avatar_check
+  check (avatar is null or avatar ~ '^(p:[kqrbnp]-[0-9]{1,2}|u:[0-9]{1,15})$');
+alter table public.profiles add column if not exists puzzle_rating integer not null default 400;
+alter table public.profiles add column if not exists puzzle_peak   integer not null default 400;
+alter table public.profiles add column if not exists puzzles       integer not null default 0;
+alter table public.profiles add column if not exists puzzles_won   integer not null default 0;
+
+-- obrázek: p:<figurka>-<barva> (vlastní kresba) nebo u:<verze> (fotka v úložišti avatars/<id>.webp)
+create or replace function public.set_avatar(p_avatar text)
+returns public.profiles language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_avatar is not null and p_avatar !~ '^(p:[kqrbnp]-[0-9]{1,2}|u:[0-9]{1,15})$' then raise exception 'bad_avatar'; end if;
+  update profiles set avatar = p_avatar where id = auth.uid() returning * into p;
+  return p;
+end $$;
+revoke all on function public.set_avatar(text) from public, anon;
+grant execute on function public.set_avatar(text) to authenticated;
+
+-- úlohy: počítá se jen první pokus o každou úlohu (jako na lichess)
+create table if not exists public.puzzle_log (
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  puzzle_id  text not null check (puzzle_id ~ '^[A-Za-z0-9]{3,12}$'),
+  win        boolean not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, puzzle_id)
+);
+alter table public.puzzle_log enable row level security;
+revoke all on public.puzzle_log from anon, authenticated, public;
+
+create or replace function public.puzzle_result(p_id text, p_rating integer, p_win boolean)
+returns public.profiles language plpgsql security definer set search_path = public as $$
+declare p public.profiles; k int; e float; d int; n int;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_rating is null or p_rating < 300 or p_rating > 3500 or p_win is null then raise exception 'bad_puzzle'; end if;
+  select * into p from profiles where id = auth.uid() for update;
+  if not found then raise exception 'no_profile'; end if;
+  insert into puzzle_log (user_id, puzzle_id, win) values (auth.uid(), p_id, p_win) on conflict do nothing;
+  get diagnostics n = row_count;
+  if n = 0 then return p; end if;                       -- tuhle úlohu už řešil, rating se nemění
+  k := case when p.puzzles < 20 then 60 else 30 end;
+  e := 1 / (1 + power(10, (p_rating - p.puzzle_rating) / 400.0));
+  d := round(k * ((case when p_win then 1 else 0 end) - e));
+  update profiles set puzzle_rating = greatest(100, puzzle_rating + d), puzzle_peak = greatest(puzzle_peak, puzzle_rating + d),
+    puzzles = puzzles + 1, puzzles_won = puzzles_won + (case when p_win then 1 else 0 end)
+   where id = auth.uid() returning * into p;
+  return p;
+end $$;
+revoke all on function public.puzzle_result(text, integer, boolean) from public, anon;
+grant execute on function public.puzzle_result(text, integer, boolean) to authenticated;
+
+-- úložiště profilových fotek: veřejně čitelné, každý zapisuje jen soubor <své id>.webp (max 200 kB)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 204800, array['image/webp', 'image/jpeg', 'image/png'])
+on conflict (id) do update set public = true, file_size_limit = 204800, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists "avatars own select" on storage.objects;
+drop policy if exists "avatars own insert" on storage.objects;
+drop policy if exists "avatars own update" on storage.objects;
+drop policy if exists "avatars own delete" on storage.objects;
+create policy "avatars own select" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and name = auth.uid()::text || '.webp');
+create policy "avatars own insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and name = auth.uid()::text || '.webp');
+create policy "avatars own update" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and name = auth.uid()::text || '.webp')
+  with check (bucket_id = 'avatars' and name = auth.uid()::text || '.webp');
+create policy "avatars own delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and name = auth.uid()::text || '.webp');

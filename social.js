@@ -8,7 +8,7 @@ const rpc = async (fn, args) => {
   return data;
 };
 const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
-const FIELDS = 'id, username, rating, peak_rating, games, wins, draws, losses';
+const FIELDS = 'id, username, rating, peak_rating, games, wins, draws, losses, avatar, puzzle_rating, puzzle_peak, puzzles, puzzles_won';
 
 // přezdívka pro profil: bez diakritiky a mezer (povolené A–Z, 0–9, _ . -)
 export const toUsername = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -23,6 +23,9 @@ export const friendRemove = id => rpc('friend_remove', { p_other: id });
 export const leaderboard = () => q(client().from('profiles').select(FIELDS)
   .gt('games', 0).order('rating', { ascending: false }).order('games', { ascending: false }).limit(100));
 
+export const puzzleLeaderboard = () => q(client().from('profiles').select(FIELDS)
+  .gt('puzzles', 0).order('puzzle_rating', { ascending: false }).limit(100));
+
 // rating podle módu (bullet / blitz / rapid / classical) a jeho historie pro graf
 export const MODES = ['bullet', 'blitz', 'rapid', 'classical'];
 export const ratingsOf = userId => q(client().from('ratings').select('mode, rating, peak, games, wins, draws, losses').eq('user_id', userId));
@@ -33,8 +36,8 @@ export async function leaderboardMode(mode, ids = null) {
   let rq = client().from('ratings').select('user_id, rating, peak, games, wins, draws, losses').eq('mode', mode).gt('games', 0);
   if (ids) rq = rq.in('user_id', ids);
   const rows = await q(rq.order('rating', { ascending: false }).limit(100));
-  const names = new Map((await profilesById(rows.map(r => r.user_id))).map(p => [p.id, p.username]));
-  return rows.map(r => ({ ...r, id: r.user_id, username: names.get(r.user_id) || '?' }));
+  const profs = new Map((await profilesById(rows.map(r => r.user_id))).map(p => [p.id, p]));
+  return rows.map(r => ({ ...r, id: r.user_id, username: profs.get(r.user_id)?.username || '?', avatar: profs.get(r.user_id)?.avatar, peak_rating: profs.get(r.user_id)?.peak_rating }));
 }
 export async function profileByName(name) {
   const safe = String(name).replace(/[\\%_]/g, c => '\\' + c);
@@ -96,3 +99,12 @@ export async function userStats() {
 }
 export const saveUserStats = s => q(client().from('user_stats')
   .upsert({ reviews: s.reviews, brilliant: s.brilliant, coach: s.coach, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }));
+
+// profilový obrázek a úlohy
+export const setAvatar = v => rpc('set_avatar', { p_avatar: v });
+export const puzzleResult = (id, rating, win) => rpc('puzzle_result', { p_id: id, p_rating: rating, p_win: win });
+export async function uploadAvatar(userId, blob) {
+  const { error } = await client().storage.from('avatars')
+    .upload(userId + '.webp', blob, { upsert: true, contentType: blob.type, cacheControl: '3600' });
+  if (error) throw error;
+}
