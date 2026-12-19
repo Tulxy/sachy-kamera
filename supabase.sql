@@ -1439,3 +1439,161 @@ begin
 end $$;
 revoke all on function public.admin_ac_user(uuid) from public, anon;
 grant execute on function public.admin_ac_user(uuid) to authenticated;
+
+-- ================================================================ import z chess.com
+-- Hráč propojí účet: dostane kód, dá ho na chess.com do pole Lokalita (nebo Jméno) a server to ověří.
+-- Partie pak stahuje sám server z veřejného API chess.com, takže výsledky ani soupeře nejde podvrhnout.
+-- Hodnocené partie proti lidem mění rating (Elo podle ratingu soupeře na chess.com). Spustitelné opakovaně.
+create extension if not exists http with schema extensions;
+alter table public.profiles add column if not exists chesscom text;
+alter table public.profiles add column if not exists chesscom_pending text;
+alter table public.profiles add column if not exists chesscom_code text;
+create unique index if not exists profiles_chesscom on public.profiles (lower(chesscom)) where chesscom is not null;
+alter table public.games add column if not exists ext_id text check (char_length(ext_id) <= 200);
+create unique index if not exists games_ext on public.games (user_id, ext_id) where ext_id is not null;
+alter table public.games drop constraint if exists games_opponent_check;
+alter table public.games add constraint games_opponent_check check (opponent in ('builtin', 'stockfish', 'human', 'online', 'bot', 'chesscom'));
+-- které partie už rating započítaly (hráč do téhle tabulky nemůže psát, na rozdíl od svých partií)
+create table if not exists public.chesscom_imported (
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  ext_id     text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, ext_id)
+);
+alter table public.chesscom_imported enable row level security;
+revoke all on public.chesscom_imported from anon, authenticated;
+
+create or replace function public.chesscom_get(p_url text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r extensions.http_response;
+begin
+  if p_url !~ '^https://api\.chess\.com/pub/' then raise exception 'bad_url'; end if;
+  perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '15000');
+  select * into r from extensions.http(('GET', p_url, array[extensions.http_header('User-Agent', 'sachy-kamera-app')], null, null)::extensions.http_request);
+  if r.status = 404 then return null; end if;
+  if r.status <> 200 then raise exception 'chesscom_http_%', r.status; end if;
+  return r.content::jsonb;
+end $$;
+revoke all on function public.chesscom_get(text) from public, anon, authenticated;
+
+create or replace function public.chesscom_link(p_username text) returns text
+language plpgsql security definer set search_path = public as $$
+declare u text := lower(trim(p_username)); c text;
+begin
+  if auth.uid() is null then raise exception 'not_logged_in'; end if;
+  if u !~ '^[a-z0-9_-]{3,25}$' then raise exception 'bad_username'; end if;
+  if exists (select 1 from profiles where lower(chesscom) = u and id <> auth.uid()) then raise exception 'chesscom_taken'; end if;
+  c := 'SACHY-' || upper(substr(md5(gen_random_uuid()::text), 1, 6));
+  update profiles set chesscom_pending = u, chesscom_code = c where id = auth.uid();
+  if not found then raise exception 'no_profile'; end if;
+  return c;
+end $$;
+
+create or replace function public.chesscom_verify() returns text
+language plpgsql security definer set search_path = public as $$
+declare me public.profiles; p jsonb;
+begin
+  select * into me from profiles where id = auth.uid() for update;
+  if me.id is null then raise exception 'no_profile'; end if;
+  if me.chesscom_pending is null then raise exception 'no_pending'; end if;
+  p := chesscom_get('https://api.chess.com/pub/player/' || me.chesscom_pending);
+  if p is null then raise exception 'chesscom_not_found'; end if;
+  if position(upper(me.chesscom_code) in upper(coalesce(p->>'location', '') || ' ' || coalesce(p->>'name', ''))) = 0 then
+    raise exception 'code_missing';
+  end if;
+  if exists (select 1 from profiles where lower(chesscom) = me.chesscom_pending and id <> me.id) then raise exception 'chesscom_taken'; end if;
+  update profiles set chesscom = me.chesscom_pending, chesscom_pending = null, chesscom_code = null where id = me.id;
+  return me.chesscom_pending;
+end $$;
+
+create or replace function public.chesscom_unlink() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update profiles set chesscom = null, chesscom_pending = null, chesscom_code = null where id = auth.uid();
+end $$;
+
+-- stáhne partie za posledních p_months měsíců (nejvýš 300 nových na jedno volání, od nejstarších)
+create or replace function public.chesscom_import(p_months int default 3) returns json
+language plpgsql security definer set search_path = public as $$
+declare me public.profiles; arch jsonb; urls text[]; u text; mon jsonb; g jsonb; side text; mine jsonb; opp jsonb; lose jsonb;
+  ext text; res text; pres text; why text; tcs text; tc text; body text; nmov int; m text; orat int;
+  sw float; ew float; d int; od int; rr public.ratings; prat int; pgames int;
+  n_new int := 0; n_rated int := 0; tot_o int := 0; is_full boolean := false;
+begin
+  select * into me from profiles where id = auth.uid() for update;
+  if me.id is null then raise exception 'no_profile'; end if;
+  if me.chesscom is null then raise exception 'not_linked'; end if;
+  arch := chesscom_get('https://api.chess.com/pub/player/' || me.chesscom || '/games/archives');
+  if arch is null then raise exception 'chesscom_not_found'; end if;
+  urls := array(select x from jsonb_array_elements_text(coalesce(arch->'archives', '[]')) x);
+  urls := urls[greatest(1, cardinality(urls) - least(greatest(p_months, 1), 12) + 1) : cardinality(urls)];
+  <<months>>
+  foreach u in array coalesce(urls, '{}') loop
+    mon := chesscom_get(u);
+    for g in select x from jsonb_array_elements(coalesce(mon->'games', '[]')) x loop
+      if n_new >= 300 then is_full := true; exit months; end if;
+      continue when coalesce(g->>'rules', '') <> 'chess' or g->>'pgn' is null or g->>'url' is null;
+      side := case when lower(g->'white'->>'username') = lower(me.chesscom) then 'w'
+                   when lower(g->'black'->>'username') = lower(me.chesscom) then 'b' end;
+      continue when side is null;
+      ext := left(g->>'url', 200);
+      continue when exists (select 1 from chesscom_imported i where i.user_id = me.id and i.ext_id = ext);
+      body := regexp_replace(regexp_replace(g->>'pgn', '\s*\{[^}]*\}', '', 'g'), '\s\d+\.\.\.', '', 'g');
+      continue when char_length(body) > 20000;
+      insert into chesscom_imported (user_id, ext_id) values (me.id, ext);
+      n_new := n_new + 1;
+      mine := case side when 'w' then g->'white' else g->'black' end;
+      opp  := case side when 'w' then g->'black' else g->'white' end;
+      pres := case when mine->>'result' = 'win' then 'win'
+                   when mine->>'result' in ('agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient') then 'draw'
+                   else 'loss' end;
+      res := case when g->'white'->>'result' = 'win' then '1-0' when g->'black'->>'result' = 'win' then '0-1' else '1/2-1/2' end;
+      lose := case pres when 'win' then opp else mine end;
+      why := case lose->>'result' when 'checkmated' then 'Mat' when 'resigned' then 'Vzdání' when 'timeout' then 'Došel čas'
+        when 'abandoned' then 'Opuštění partie' when 'agreed' then 'Remíza dohodou' when 'repetition' then 'Opakování pozice'
+        when 'stalemate' then 'Pat' when 'insufficient' then 'Nedostatek materiálu' when '50move' then 'Pravidlo 50 tahů'
+        when 'timevsinsufficient' then 'Čas proti nedostatku materiálu' else 'chess.com' end;
+      tcs := coalesce(g->>'time_control', '');
+      if tcs ~ '^[0-9]+(\+[0-9]+)?$' then
+        tc := trim_scale(round(split_part(tcs, '+', 1)::numeric / 60, 2))::text || '+' || coalesce(nullif(split_part(tcs, '+', 2), ''), '0');
+      else tc := 'none'; end if;
+      nmov := (select count(*) from regexp_matches(split_part(body, E'\n\n', 2), '(^|\s)\d+\.\s', 'g'));
+      insert into games (user_id, created_at, opponent, color, result, player_result, reason, mode, time_control, moves, pgn,
+                         opponent_name, white_name, black_name, white_rating, black_rating, ext_id)
+      values (me.id, to_timestamp(coalesce((g->>'end_time')::bigint, extract(epoch from now())::bigint)), 'chesscom', side, res, pres, why, 'screen',
+              left(tc, 20), least(nmov, 1000), body, left(opp->>'username', 40), left(g->'white'->>'username', 40), left(g->'black'->>'username', 40),
+              (g->'white'->>'rating')::int, (g->'black'->>'rating')::int, ext)
+      on conflict (user_id, ext_id) where ext_id is not null do nothing;
+      -- Elo jen u hodnocených partií
+      continue when coalesce((g->>'rated')::boolean, false) is false or (opp->>'rating') is null;
+      m := case g->>'time_class' when 'bullet' then 'bullet' when 'blitz' then 'blitz' when 'rapid' then 'rapid' else 'classical' end;
+      orat := (opp->>'rating')::int;
+      sw := case pres when 'win' then 1 when 'draw' then 0.5 else 0 end;
+      insert into ratings (user_id, mode) values (me.id, m) on conflict do nothing;
+      select * into rr from ratings where user_id = me.id and mode = m for update;
+      ew := 1 / (1 + power(10, (orat - rr.rating) / 400.0));
+      d := round((case when rr.games < 30 then 40 else 20 end) * (sw - ew));
+      update ratings set rating = greatest(100, rating + d), peak = greatest(peak, rating + d), games = games + 1,
+        wins = wins + (sw = 1)::int, draws = draws + (sw = 0.5)::int, losses = losses + (sw = 0)::int where user_id = me.id and mode = m;
+      select p.rating, p.games into prat, pgames from profiles p where p.id = me.id;
+      ew := 1 / (1 + power(10, (orat - prat) / 400.0));
+      od := round((case when pgames < 30 then 40 else 20 end) * (sw - ew));
+      update profiles set rating = greatest(100, rating + od), peak_rating = greatest(peak_rating, rating + od), games = games + 1,
+        wins = wins + (sw = 1)::int, draws = draws + (sw = 0.5)::int, losses = losses + (sw = 0)::int where id = me.id;
+      insert into rating_history (user_id, mode, rating, created_at) values
+        (me.id, m, greatest(100, rr.rating + d), clock_timestamp()), (me.id, 'overall', greatest(100, prat + od), clock_timestamp());
+      update games set rating_delta = d where user_id = me.id and ext_id = ext;
+      n_rated := n_rated + 1; tot_o := tot_o + od;
+    end loop;
+  end loop;
+  return json_build_object('imported', n_new, 'rated', n_rated, 'delta', tot_o,
+    'rating', (select rating from profiles where id = me.id), 'more', is_full);
+end $$;
+revoke all on function public.chesscom_link(text) from public, anon;
+revoke all on function public.chesscom_verify() from public, anon;
+revoke all on function public.chesscom_unlink() from public, anon;
+revoke all on function public.chesscom_import(int) from public, anon;
+grant execute on function public.chesscom_link(text) to authenticated;
+grant execute on function public.chesscom_verify() to authenticated;
+grant execute on function public.chesscom_unlink() to authenticated;
+grant execute on function public.chesscom_import(int) to authenticated;

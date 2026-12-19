@@ -1130,3 +1130,11 @@ a, .card-head a { color: var(--accent); }
 .ac-items { margin-top: 6px; font-size: 13px; color: #cfcfcf; line-height: 1.5; }
 .adm-user .warn, .ac-items .warn { color: #ff9b6a; }
 .adm-tabs { max-width: 480px; }
+
+/* import z chess.com */
+.cc-body p { margin: 0 0 10px; }
+.cc-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cc-row > * { flex: none; }
+.cc-row select { background: var(--panel2); color: #fff; border: 1px solid #363636; border-radius: 10px; padding: 9px 10px; font: inherit; }
+.cc-code { font: 700 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; background: var(--panel2); border: 1px dashed #444; border-radius: 10px; padding: 12px 14px; margin: 0 0 10px; user-select: all; display: inline-block; }
+#ccMsg { margin-top: 8px; }

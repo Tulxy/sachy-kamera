@@ -1495,6 +1495,7 @@ function recordGame(title, sub) {
 function oppLabel(r) {
   if (r.opponent === 'human') return 'Dva hráči';
   if (r.opponent === 'online') return `Online – ${r.opponent_name || 'soupeř'}`;
+  if (r.opponent === 'chesscom') return `chess.com – ${r.opponent_name || 'soupeř'}`;
   if (r.opponent === 'bot') { const b = ENGINES.bot.levels[r.level]; return b ? `${b.name} (${b.elo})` : r.opponent_name || 'Bot'; }
   if (r.opponent === 'builtin' && r.opponent_name) return r.opponent_name;
   const lvl = ENGINES[r.opponent]?.levels[r.level];
@@ -1515,11 +1516,11 @@ function renderStats() {
   const by = new Map();
   for (const r of vs) {
     const k = oppLabel(r);
-    const o = by.get(k) || { win: 0, draw: 0, loss: 0, r, key: r.opponent === 'online' ? 1000 : (r.opponent === 'stockfish' ? 100 : r.opponent === 'bot' ? 200 : 0) + (r.level || 0) };
+    const o = by.get(k) || { win: 0, draw: 0, loss: 0, r, key: r.opponent === 'online' || r.opponent === 'chesscom' ? 1000 : (r.opponent === 'stockfish' ? 100 : r.opponent === 'bot' ? 200 : 0) + (r.level || 0) };
     o[r.player_result]++; by.set(k, o);
   }
   const oppAv = r => {
-    if (r.opponent === 'online') return `<span class="op-av net">${ICON.globe}</span>`;
+    if (r.opponent === 'online' || r.opponent === 'chesscom') return `<span class="op-av net">${ICON.globe}</span>`;
     const b = r.opponent === 'bot' ? ENGINES.bot.levels[r.level] : ENGINES.bot.levels.find(x => x.name === r.opponent_name);
     return b ? botAvatar(b) : `<span class="op-av">${ICON.bot}</span>`;
   };
@@ -1560,17 +1561,17 @@ function histNames(r) {
   if (r.white_name || r.black_name) return { w: r.white_name || 'Bílý', b: r.black_name || 'Černý', wr: r.white_rating, br: r.black_rating };
   if (r.opponent === 'human') return { w: 'Bílý', b: 'Černý' };
   const me = PL.me?.username || account.displayName(account.currentUser()) || 'Ty';
-  const op = r.opponent === 'online' ? (r.opponent_name || 'Soupeř') : oppLabel(r);
+  const op = r.opponent === 'online' || r.opponent === 'chesscom' ? (r.opponent_name || 'Soupeř') : oppLabel(r);
   return r.color === 'w' ? { w: me, b: op } : { w: op, b: me };
 }
 function renderHistory() {
   const date = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
   const f = HF.filter;
-  const list = HIST.games.filter(r => f === 'all' || (f === 'online' ? r.opponent === 'online' : f === 'bot' ? isBotEngine(r.opponent) : r.favorite));
+  const list = HIST.games.filter(r => f === 'all' || (f === 'online' ? r.opponent === 'online' || r.opponent === 'chesscom' : f === 'bot' ? isBotEngine(r.opponent) : r.favorite));
   if (!list.length) { $('history').innerHTML = HIST.games.length ? '<p class="muted small">Žádné partie v tomhle výběru.</p>' : ''; return; }
   $('history').innerHTML = `<div class="hrow hhead"><span></span><span>Hráči</span><span>Výsl.</span><span>Přesnost</span><span>Tahy</span><span></span></div>` + list.map(r => {
     const human = r.opponent === 'human', n = histNames(r);
-    const icon = r.opponent === 'online' ? `<span class="tc">${ICON.clock}</span><small>${esc(tcLabel(r.time_control))}</small>`
+    const icon = r.opponent === 'online' || r.opponent === 'chesscom' ? `<span class="tc">${ICON.clock}</span><small>${esc(tcLabel(r.time_control))}</small>`
       : human ? `<span class="tc">${ICON.human}</span><small>2 hráči</small>` : `<span class="tc">${ICON.bot}</span><small>počítač</small>`;
     const [sw, sb] = r.result === '1-0' ? ['1', '0'] : r.result === '0-1' ? ['0', '1'] : r.result === '1/2-1/2' ? ['½', '½'] : ['*', '*'];
     const badge = human ? '' : `<i class="rb ${r.player_result}">${{ win: '+', loss: '−', draw: '=' }[r.player_result] || ''}</i>`;
@@ -2302,6 +2303,62 @@ function setProfTab(t) {
   document.querySelectorAll('[data-pp]').forEach(d => { d.hidden = d.dataset.pp !== t; });
   if (t === 'overview') loadGraph();
   if (t === 'ach') renderAchievements();
+  if (t === 'games') ccRender();
+}
+
+// --- import partií z chess.com (ověření účtu i stahování dělá server, aplikace jen ukazuje stav)
+const CC = { busy: false };
+async function ccRender(msg) {
+  const uid = account.currentUser()?.id, body = $('ccBody');
+  if (!uid) return;
+  if (msg !== undefined) $('ccMsg').innerHTML = msg;
+  let s;
+  try { s = await social.chesscomState(uid); } catch (e) { body.innerHTML = `<p class="small err">${esc(social.chesscomError(e))}</p>`; return; }
+  if (s.chesscom) {
+    body.innerHTML = `<p class="muted small">Propojeno s účtem <b>${esc(s.chesscom)}</b>. Stáhne tvoje partie do historie. Hodnocené partie proti lidem změní tvůj rating podle ratingu soupeře na chess.com. Každá partie se započítá jen jednou.</p>
+      <div class="row cc-row"><select id="ccMonths"><option value="1">Poslední měsíc</option><option value="3" selected>Poslední 3 měsíce</option><option value="12">Poslední rok</option></select>
+      <button class="btn green" id="ccImport" type="button">Importovat partie</button><button class="btn subtle" id="ccUnlink" type="button">Odpojit</button></div>`;
+    $('ccImport').onclick = ccImport;
+    $('ccUnlink').onclick = async () => { if (!confirm('Odpojit chess.com účet? Už naimportované partie a rating zůstanou.')) return; try { await social.chesscomUnlink(); ccRender(''); } catch (e) { $('ccMsg').textContent = social.chesscomError(e); } };
+  } else if (s.chesscom_pending) {
+    body.innerHTML = `<p class="small">Ověř, že účet <b>${esc(s.chesscom_pending)}</b> je tvůj: na chess.com otevři <a href="https://www.chess.com/settings" target="_blank" rel="noopener">Nastavení → Profil</a> a do pole <b>Lokalita</b> napiš kód</p>
+      <div class="cc-code">${esc(s.chesscom_code)}</div>
+      <p class="muted small">Ulož profil a klikni na Ověřit. Po ověření můžeš kód z profilu zase smazat.</p>
+      <div class="row cc-row"><button class="btn green" id="ccVerify" type="button">Ověřit</button><button class="btn subtle" id="ccCancel" type="button">Zrušit</button></div>`;
+    $('ccVerify').onclick = async () => {
+      $('ccVerify').disabled = true; $('ccMsg').textContent = 'Ověřuji na chess.com…';
+      try { await social.chesscomVerify(); ccRender('Účet je ověřený. Teď můžeš importovat partie.'); }
+      catch (e) { $('ccMsg').textContent = social.chesscomError(e); $('ccVerify').disabled = false; }
+    };
+    $('ccCancel').onclick = async () => { try { await social.chesscomUnlink(); ccRender(''); } catch (e) { $('ccMsg').textContent = social.chesscomError(e); } };
+  } else {
+    body.innerHTML = `<p class="muted small">Stáhni si svoje partie z chess.com do historie a rozboru. Hodnocené partie proti lidem ti změní rating podle síly soupeře, proto je potřeba jednou ověřit, že účet je opravdu tvůj.</p>
+      <form class="row join" id="ccLinkForm"><input id="ccUser" maxlength="25" placeholder="Uživatelské jméno na chess.com" autocomplete="off" spellcheck="false"><button class="btn green" type="submit">Propojit</button></form>`;
+    $('ccLinkForm').onsubmit = async e => {
+      e.preventDefault();
+      const u = $('ccUser').value.trim();
+      if (!u) return;
+      try { await social.chesscomLink(u); ccRender(''); } catch (err) { $('ccMsg').textContent = social.chesscomError(err); }
+    };
+  }
+}
+async function ccImport() {
+  if (CC.busy) return;
+  CC.busy = true;
+  const b = $('ccImport');
+  b.disabled = true;
+  $('ccMsg').textContent = 'Stahuji partie z chess.com… (může to trvat i půl minuty)';
+  try {
+    const r = await social.chesscomImport(+$('ccMonths').value);
+    $('ccMsg').innerHTML = !r.imported ? 'Žádné nové partie. Všechno už je naimportované.'
+      : `Staženo ${r.imported} ${r.imported === 1 ? 'partie' : r.imported < 5 ? 'partie' : 'partií'}${r.rated ? `, z toho ${r.rated} hodnocených. Rating ${r.delta >= 0 ? '+' : '−'}${Math.abs(r.delta)} → <b>${r.rating}</b>` : ''}.`
+        + (r.more ? ' Zbývají další, klikni ještě jednou.' : '');
+    HIST.stale = true;
+    loadHistory();
+    loadProfile();
+  } catch (e) { $('ccMsg').textContent = social.chesscomError(e); }
+  CC.busy = false;
+  if ($('ccImport')) $('ccImport').disabled = false;
 }
 
 // --- přehled partií (úvodní stránka a profil)
@@ -2313,8 +2370,8 @@ function gameRows(list) {
     const op = human ? 'Dva hráči' : r.color === 'w' ? n.b : n.w, opr = human ? null : r.color === 'w' ? n.br : n.wr;
     const res = human ? (r.result || '*').replace('1/2-1/2', '½–½') : { win: 'Výhra', loss: 'Prohra', draw: 'Remíza' }[r.player_result] || '–';
     const d = r.rating_delta;
-    const kind = r.opponent === 'online' ? tcLabel(r.time_control) : human ? 'u jedné desky' : 'počítač';
-    return `<div class="grow" data-id="${esc(r.id)}"><span class="gi">${r.opponent === 'online' ? ICON.clock : human ? ICON.human : ICON.bot}</span>
+    const kind = r.opponent === 'online' || r.opponent === 'chesscom' ? tcLabel(r.time_control) : human ? 'u jedné desky' : 'počítač';
+    return `<div class="grow" data-id="${esc(r.id)}"><span class="gi">${r.opponent === 'online' || r.opponent === 'chesscom' ? ICON.clock : human ? ICON.human : ICON.bot}</span>
       <div class="gn"><b>${esc(op)}</b>${opr ? ` <span class="muted">(${opr})</span>` : ''}<small>${esc(kind)} · ${plural(r.moves, 'tah', 'tahy', 'tahů')} · ${date.format(new Date(r.created_at))}</small></div>
       <span class="gr ${r.player_result || ''}">${res}${d != null ? ` <em class="${d >= 0 ? 'up' : 'down'}">${signedDelta(d)}</em>` : ''}</span></div>`;
   }).join('');

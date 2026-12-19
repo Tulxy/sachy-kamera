@@ -87,6 +87,24 @@ export function errorText(e) {
   return 'Něco se nepovedlo: ' + m;
 }
 
+// Import z chess.com: propojení účtu (ověření kódem v profilu chess.com) a stažení partií. Vše dělá server.
+export const chesscomState = userId => q(client().from('profiles').select('chesscom, chesscom_pending, chesscom_code').eq('id', userId).single());
+export const chesscomLink = username => rpc('chesscom_link', { p_username: username.trim() });
+export const chesscomVerify = () => rpc('chesscom_verify');
+export const chesscomUnlink = () => rpc('chesscom_unlink');
+export const chesscomImport = months => rpc('chesscom_import', { p_months: months });
+export function chesscomError(e) {
+  const m = String(e?.message || e);
+  if (/bad_username/.test(m)) return 'Tohle nevypadá jako uživatelské jméno na chess.com.';
+  if (/chesscom_taken/.test(m)) return 'Tenhle chess.com účet už má propojený někdo jiný.';
+  if (/chesscom_not_found/.test(m)) return 'Takový účet na chess.com neexistuje.';
+  if (/code_missing/.test(m)) return 'Kód v profilu na chess.com zatím nevidím. Ulož ho do pole Lokalita a zkus to za chvíli znovu (chess.com může změnu ukázat s pár minutami zpožděním).';
+  if (/chesscom_http_429/.test(m)) return 'chess.com teď odmítá moc dotazů. Zkus to za pár minut.';
+  if (/chesscom_http|timeout|timed out/i.test(m)) return 'chess.com teď neodpovídá. Zkus to za chvíli.';
+  if (/not_linked/.test(m)) return 'Nejdřív propoj účet.';
+  return errorText(e);
+}
+
 // Bilance proti botům: { bot, w, l, d, stars }
 export const botRecords = () => q(client().from('bot_records').select('bot, w, l, d, stars'));
 export const saveBotRecords = rows => q(client().from('bot_records')
