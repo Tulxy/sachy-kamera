@@ -30,7 +30,7 @@
   <div class="page">
     <div class="home-head">
       <div><h1 id="homeHello">Ahoj!</h1><p class="muted" id="homeSub">Co si dnes zahraješ?</p></div>
-      <div class="streak" id="homeStreak" hidden><span class="fire">🔥</span><b></b><small>dní v řadě</small></div>
+      <div class="streak" id="homeStreak" hidden><span class="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.6-5.2 3.7-8.3.4 2 1.6 3.1 2.6 3.6C12 7 13 4.5 15 3c-.3 3 3.5 5.6 3.5 10.2C18.5 18 15.8 21 12 21Z"/></svg></span><b></b><small>dní v řadě</small></div>
     </div>
     <div id="homeChallenges"></div>
     <div class="home-grid">
@@ -40,12 +40,12 @@
         <button class="btn green big" id="quickPlay">Začít partii</button>
         <p class="muted small center" id="quickHint">Najde ti soupeře se stejným tempem. Hodnocená partie.</p>
         <div class="menu">
-          <button class="mbtn" data-start="friend"><span class="mi">🤝</span><span><b>Hrát s přítelem</b><small>Pozvánka odkazem nebo výzva příteli</small></span></button>
-          <button class="mbtn" data-start="bot"><span class="mi">🤖</span><span><b>Hrát s počítačem</b><small>Od začátečníka po Stockfish</small></span></button>
-          <button class="mbtn" data-start="coach"><span class="mi">🧑‍🏫</span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
-          <button class="mbtn" data-start="human"><span class="mi">👥</span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
-          <button class="mbtn" data-start="board"><span class="mi">📷</span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
-          <button class="mbtn" data-start="pgn"><span class="mi">📄</span><span><b>Rozebrat partii</b><small>Vlož PGN z chess.com nebo lichess</small></span></button>
+          <button class="mbtn" data-start="friend"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg></span><span><b>Hrát s přítelem</b><small>Pozvánka odkazem nebo výzva příteli</small></span></button>
+          <button class="mbtn" data-start="bot"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h0M15 13h0" stroke-width="2.6"/><path d="M9.5 16.5h5"/></svg></span><span><b>Hrát s počítačem</b><small>Od začátečníka po Stockfish</small></span></button>
+          <button class="mbtn" data-start="coach"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg></span><span><b>Hrát s trenérem</b><small>Radí ti a vysvětluje tahy během hry</small></span></button>
+          <button class="mbtn" data-start="human"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5M10.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/></svg></span><span><b>Dva hráči u jedné desky</b><small>Aplikace zapisuje, hlídá čas a radí</small></span></button>
+          <button class="mbtn" data-start="board"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span><b>Skutečná šachovnice</b><small>Telefon jako kamera nad deskou</small></span></button>
+          <button class="mbtn" data-start="pgn"><span class="mi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg></span><span><b>Rozebrat partii</b><small>Vlož PGN z chess.com nebo lichess</small></span></button>
         </div>
       </div>
       <div class="col">
@@ -143,7 +143,7 @@
 
         <label class="toggle card-toggle"><input type="checkbox" id="optLive"><span></span><div><b>Analýza během hry</b><small>Po každém tahu ukáže, jak dobrý byl (★ !! ?!), kdo je ve výhodě a nejlepší pokračování. V online partiích je vypnutá.</small></div></label>
 
-        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>🧑‍🏫 Hrát s trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
+        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>Hrát s trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
 
         <button class="btn green big" id="play">Hrát</button>
 
@@ -155,7 +155,7 @@
           </div>
           <div id="onlineMsg" class="small"></div>
           <label class="field rated-row"><input type="checkbox" id="ratedChk"> Hodnocená partie <span class="muted small">(výhra přidá rating, prohra ubere)</span></label>
-          <p class="muted small">Kamaráda můžeš vyzvat i přímo – záložka <b>Hráči</b> → Přátelé → Vyzvat.</p>
+          <p class="muted small">Kamaráda můžeš vyzvat i přímo – stránka <b>Profil</b> → Přátelé → Vyzvat.</p>
         </div>
 
         <div id="invite" hidden>
@@ -189,9 +189,9 @@
           <div id="onlineBar" hidden></div>
         </div>
         <div id="coachBox" class="coach" hidden>
-          <div class="coach-av">🧑‍🏫</div>
+          <div class="coach-av"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg></div>
           <div class="coach-body"><div class="coach-name">Trenér</div><div id="coachText"></div>
-            <div class="coach-btns"><button class="btn subtle" id="coachHint">💡 Nápověda</button><button class="btn subtle" id="coachUndo" hidden>↶ Vzít tah zpět</button></div></div>
+            <div class="coach-btns"><button class="btn subtle" id="coachHint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg>Nápověda</button><button class="btn subtle" id="coachUndo" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Vzít tah zpět</button></div></div>
         </div>
         <div id="reactBox" class="react-box" hidden></div>
         <div id="liveBox" class="livebox" hidden>
@@ -227,12 +227,12 @@
         <div class="rv-comment" id="rvComment"></div>
         <div class="moves" id="rvMoves"></div>
         <div class="controls">
-          <button class="ibtn" id="rvFirst" title="Začátek">⏮<span>Začátek</span></button>
-          <button class="ibtn" id="rvPrev" title="Předchozí tah (←)">◀<span>Zpět</span></button>
-          <button class="ibtn" id="rvNext" title="Další tah (→)">▶<span>Dál</span></button>
-          <button class="ibtn" id="rvLast" title="Konec">⏭<span>Konec</span></button>
-          <button class="ibtn" id="rvPgn" title="Stáhnout a zkopírovat zápis partie (PGN)">⇩<span>PGN</span></button>
-          <button class="ibtn" id="rvClose" title="Zavřít rozbor">✕<span>Zavřít</span></button>
+          <button class="ibtn" id="rvFirst" title="Začátek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-8 6 8 6Z"/></svg><span>Začátek</span></button>
+          <button class="ibtn" id="rvPrev" title="Předchozí tah (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Zpět</span></button>
+          <button class="ibtn" id="rvNext" title="Další tah (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span>Dál</span></button>
+          <button class="ibtn" id="rvLast" title="Konec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6Z"/></svg><span>Konec</span></button>
+          <button class="ibtn" id="rvPgn" title="Stáhnout a zkopírovat zápis partie (PGN)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>PGN</span></button>
+          <button class="ibtn" id="rvClose" title="Zavřít rozbor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Zavřít</span></button>
         </div>
       </div>
     </div>
@@ -258,7 +258,7 @@
       <label class="field">Citlivost <input type="range" id="threshold" min="6" max="60"><span id="thresholdVal"></span></label>
       <label class="toggle"><input type="checkbox" id="auto"><span></span>Rozpoznat tah automaticky (bez mezerníku)</label>
       <div id="camMsg" class="muted small"></div>
-      <p class="privacy small">🔒 Obraz z kamery se zpracovává jen v tomto zařízení – nikam se neposílá ani neukládá (ani při přihlášení k účtu se neukládá). Ukládá se jen zápis tahů.</p>
+      <p class="privacy small"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Obraz z kamery se zpracovává jen v tomto zařízení – nikam se neposílá ani neukládá (ani při přihlášení k účtu se neukládá). Ukládá se jen zápis tahů.</p>
       <details class="help">
         <summary>Jak připojit telefon a zkalibrovat</summary>
         <ol>
@@ -318,7 +318,7 @@
         <div class="card profile-head">
           <div class="big-avatar" id="pAvatar">?</div>
           <div class="ph-info">
-            <div class="ph-name"><span id="plName"></span><button class="link" id="plRename" title="Změnit přezdívku">✎</button></div>
+            <div class="ph-name"><span id="plName"></span><button class="link" id="plRename" title="Změnit přezdívku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg></button></div>
             <div class="muted small" id="plSub"></div>
             <div class="muted small"><span id="accName"></span> · <span id="accEmail"></span></div>
           </div>

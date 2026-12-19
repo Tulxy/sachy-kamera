@@ -40,7 +40,7 @@ export function errorText(e) {
   if (/not_waiting/.test(m)) return 'Tahle hra už začala nebo skončila.';
   if (/not_invited/.test(m)) return 'Tahle výzva je pro jiného hráče.';
   if (/not_friend/.test(m)) return 'Vyzvat můžeš jen přítele.';
-  if (/not_authenticated|JWT/.test(m)) return 'Nejdřív se přihlas v záložce Účet.';
+  if (/not_authenticated|JWT/.test(m)) return 'Nejdřív se přihlas na stránce Profil.';
   if (/not_your_turn/.test(m)) return 'Teď nejsi na tahu.';
   if (/out_of_sync/.test(m)) return 'Partie se rozešla se serverem – načítám ji znovu.';
   if (/not_active/.test(m)) return 'Partie už skončila.';

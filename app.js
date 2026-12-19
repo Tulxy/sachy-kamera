@@ -62,6 +62,21 @@ const TIMES = [
   ['none', '∞', 'Bez času'], ['1+0', '1 min', 'Bullet'], ['3+0', '3 min', 'Blitz'], ['3+2', '3 | 2', 'Blitz'],
   ['5+0', '5 min', 'Blitz'], ['10+0', '10 min', 'Rapid'], ['15+10', '15 | 10', 'Rapid'], ['30+0', '30 min', 'Klasika'],
 ];
+const ICON = {
+  friend: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6 6-6s6 2.4 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.3 5.5 5.8"/></svg>',
+  bot: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 13h0M15 13h0" stroke-width="2.6"/><path d="M9.5 16.5h5"/></svg>',
+  coach: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-4 9 4-9 4Z"/><path d="M7 11v4.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V11M21 9v5"/></svg>',
+  human: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5M10.5 19c.4-3 2.6-5 5.5-5s5.1 2 5.5 5"/></svg>',
+  flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.6-5.2 3.7-8.3.4 2 1.6 3.1 2.6 3.6C12 7 13 4.5 15 3c-.3 3 3.5 5.6 3.5 10.2C18.5 18 15.8 21 12 21Z"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 5 13h6l-1 9 8-11h-6Z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg>',
+  hourglass: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/></svg>',
+  globe: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17"/></svg>',
+  swords: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l10 10M4 4h4M4 4v4M20 4 10 14M20 4h-4M20 4v4M7 14l3 3M17 14l-3 3M5 19l3-3M19 19l-3-3"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14l11-7Z"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
 const UNI = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
 const INSTR = { p: 'pěšcem', n: 'jezdcem', b: 'střelcem', r: 'věží', q: 'dámou', k: 'králem' };
 const ACC = { p: 'pěšce', n: 'jezdce', b: 'střelce', r: 'věž', q: 'dámu', k: 'krále' };
@@ -319,7 +334,7 @@ function renderBars() {
       : me ? `Ty${rt ? ` <small>${rt}</small>` : ''}` : net ? `${esc(G.oppName || 'Soupeř')} <small>${rt ? rt + ' · ' : ''}online</small>`
       : `${ENGINES[G.engine].title} <small>${lvl.name} · ${lvl.elo}</small>`;
     const av = $('av' + pos);
-    av.textContent = me ? '' : net ? '🌐' : '🤖';
+    av.innerHTML = me ? '' : net ? ICON.globe : ICON.bot;
     av.style.backgroundImage = me ? `url(${pieceUrl(color, 'k')})` : '';
     $('caps' + pos).innerHTML = capturedHTML(color);
   }
@@ -1311,8 +1326,8 @@ function renderHistory() {
   if (!list.length) { $('history').innerHTML = HIST.games.length ? '<p class="muted small">Žádné partie v tomhle výběru.</p>' : ''; return; }
   $('history').innerHTML = `<div class="hrow hhead"><span></span><span>Hráči</span><span>Výsl.</span><span>Přesnost</span><span>Tahy</span><span></span></div>` + list.map(r => {
     const human = r.opponent === 'human', n = histNames(r);
-    const icon = r.opponent === 'online' ? `<span class="tc">⏱</span><small>${esc(tcLabel(r.time_control))}</small>`
-      : human ? '<span class="tc">👥</span><small>2 hráči</small>' : '<span class="tc">🤖</span><small>počítač</small>';
+    const icon = r.opponent === 'online' ? `<span class="tc">${ICON.clock}</span><small>${esc(tcLabel(r.time_control))}</small>`
+      : human ? `<span class="tc">${ICON.human}</span><small>2 hráči</small>` : `<span class="tc">${ICON.bot}</span><small>počítač</small>`;
     const [sw, sb] = r.result === '1-0' ? ['1', '0'] : r.result === '0-1' ? ['0', '1'] : r.result === '1/2-1/2' ? ['½', '½'] : ['*', '*'];
     const badge = human ? '' : `<i class="rb ${r.player_result}">${{ win: '+', loss: '−', draw: '=' }[r.player_result] || ''}</i>`;
     const meW = !human && r.color === 'w', meB = !human && r.color === 'b';
@@ -1484,7 +1499,7 @@ function watchGame(id) { stopWatch(); OL.stop = online.watch(id, onOnlineRow); }
 
 function needLogin() {
   if (account.currentUser()) return false;
-  onlineMsg('Pro online hru se nejdřív přihlas (záložka Účet). Soupeř musí mít účet taky.');
+  onlineMsg('Pro online hru se nejdřív přihlas (stránka Profil). Soupeř musí mít účet taky.');
   showTab('account');
   accMsg('Pro online hru se přihlas nebo zaregistruj.', 'ok');
   return true;
@@ -1503,7 +1518,7 @@ function showInvite(g, friendName) {
   OL.ratedShown = null;
   $('inviteTitle').textContent = friendName ? `Výzva pro ${friendName}` : 'Pozvánka je připravená';
   $('inviteHint').textContent = friendName
-    ? `${friendName} uvidí výzvu v aplikaci (záložka Hráči). Partie začne, jakmile ji přijme.${g.rated ? ' Hodnocená partie.' : ' Přátelská partie – bez ratingu.'}`
+    ? `${friendName} uvidí výzvu v aplikaci (stránka Profil → Přátelé). Partie začne, jakmile ji přijme.${g.rated ? ' Hodnocená partie.' : ' Přátelská partie – bez ratingu.'}`
     : `Pošli kamarádovi odkaz nebo kód. Hra začne, jakmile se připojí (musí mít účet).${g.rated ? ' Hodnocená partie.' : ' Přátelská partie – bez ratingu.'}`;
   $('inviteWait').textContent = friendName ? `Čekám, až ${friendName} přijme výzvu…` : 'Čekám na soupeře…';
   $('inviteCode').textContent = g.code;
@@ -1723,7 +1738,7 @@ function checkInviteLink() {
   $('joinCode').value = code.toUpperCase();
   showTab('game');
   if (account.currentUser()) onlineMsg(`Pozvánka do online hry (kód ${code.toUpperCase()}). Klikni na „Připojit se“.`, 'ok');
-  else onlineMsg('Máš pozvánku do online hry. Nejdřív se přihlas nebo zaregistruj v záložce Účet, pak klikni na „Připojit se“.', 'ok');
+  else onlineMsg('Máš pozvánku do online hry. Nejdřív se přihlas nebo zaregistruj na stránce Profil, pak klikni na „Připojit se“.', 'ok');
 }
 
 // ================================================================ hráči: profil, přátelé, žebříček, výzvy
@@ -1791,14 +1806,14 @@ function chalText(c) {
 }
 const chalButtons = c => `<button class="btn green" data-chal="${esc(c.code)}">Přijmout</button><button class="btn subtle" data-decl="${esc(c.id)}">Odmítnout</button>`;
 function renderChallenges() {
-  const html = PL.chal.length ? '<h3>Výzvy</h3>' + PL.chal.map(c => `<div class="chal">⚔ <span>${chalText(c)}</span><div>${chalButtons(c)}</div></div>`).join('') : '';
+  const html = PL.chal.length ? '<h3>Výzvy</h3>' + PL.chal.map(c => `<div class="chal">${ICON.swords}<span>${chalText(c)}</span><div>${chalButtons(c)}</div></div>`).join('') : '';
   $('challengeList').innerHTML = html;
   renderHomeTop();
 }
 function renderChallengeBar() {
   const c = PL.chal[0], bar = $('challengeBar');
   bar.hidden = !c || inGame() || !$('invite').hidden;
-  if (!bar.hidden) bar.innerHTML = `⚔ <span>${chalText(c)}</span>${chalButtons(c)}`;
+  if (!bar.hidden) bar.innerHTML = `${ICON.swords}<span>${chalText(c)}</span>${chalButtons(c)}`;
 }
 async function acceptChallenge(code) {
   if (inGame()) { alert('Nejdřív dohraj nebo vzdej rozehranou partii.'); return; }
@@ -1910,7 +1925,7 @@ const ROUTES = { '': 'home', hrat: 'play', profil: 'profile', zebricky: 'ladder'
 const VIEW_HASH = { home: '#/', play: '#/hrat', profile: '#/profil', ladder: '#/zebricky' };
 const PROF_SUB = { '': 'overview', partie: 'games', statistiky: 'stats', pratele: 'friends' };
 const PROF_HASH = { overview: '#/profil', games: '#/profil/partie', stats: '#/profil/statistiky', friends: '#/profil/pratele' };
-const MODE_INFO = { overall: ['Celkový', '🏆'], bullet: ['Bullet', '⚡'], blitz: ['Blitz', '🔥'], rapid: ['Rapid', '⏱'], classical: ['Klasika', '🐢'] };
+const MODE_INFO = { overall: ['Celkový', ICON.trophy], bullet: ['Bullet', ICON.bolt], blitz: ['Blitz', ICON.flame], rapid: ['Rapid', ICON.clock], classical: ['Klasika', ICON.hourglass] };
 const view = () => document.body.dataset.view;
 const signedDelta = d => (d >= 0 ? '+' + d : '−' + -d);
 function go(h) {
@@ -2029,7 +2044,7 @@ function gameRows(list) {
     const res = human ? (r.result || '*').replace('1/2-1/2', '½–½') : { win: 'Výhra', loss: 'Prohra', draw: 'Remíza' }[r.player_result] || '–';
     const d = r.rating_delta;
     const kind = r.opponent === 'online' ? tcLabel(r.time_control) : human ? 'u jedné desky' : 'počítač';
-    return `<div class="grow" data-id="${esc(r.id)}"><span class="gi">${r.opponent === 'online' ? '⏱' : human ? '👥' : '🤖'}</span>
+    return `<div class="grow" data-id="${esc(r.id)}"><span class="gi">${r.opponent === 'online' ? ICON.clock : human ? ICON.human : ICON.bot}</span>
       <div class="gn"><b>${esc(op)}</b>${opr ? ` <span class="muted">(${opr})</span>` : ''}<small>${esc(kind)} · ${plural(r.moves, 'tah', 'tahy', 'tahů')} · ${date.format(new Date(r.created_at))}</small></div>
       <span class="gr ${r.player_result || ''}">${res}${d != null ? ` <em class="${d >= 0 ? 'up' : 'down'}">${signedDelta(d)}</em>` : ''}</span></div>`;
   }).join('');
@@ -2066,8 +2081,8 @@ function renderHome() {
   renderHomeTop();
 }
 function renderHomeTop() {
-  const resume = inGame() ? `<button class="resume" data-resume>♟ Máš rozehranou partii – <b>pokračovat</b> ›</button>` : '';
-  const chal = PL.chal.map(c => `<div class="chal">⚔ <span>${chalText(c)}</span><div>${chalButtons(c)}</div></div>`).join('');
+  const resume = inGame() ? `<button class="resume" data-resume>${ICON.play} Máš rozehranou partii – <b>pokračovat</b> ›</button>` : '';
+  const chal = PL.chal.map(c => `<div class="chal">${ICON.swords}<span>${chalText(c)}</span><div>${chalButtons(c)}</div></div>`).join('');
   $('homeChallenges').innerHTML = resume + chal;
 }
 // stejné rozdělení jako na serveru (online_mode)
@@ -2127,7 +2142,7 @@ async function openPlayer(name) {
     $('opRating').textContent = p.rating;
     $('opSub').textContent = p.games ? `${plural(p.games, 'hodnocená partie', 'hodnocené partie', 'hodnocených partií')} · V ${p.wins} / R ${p.draws} / P ${p.losses} · nejvyšší ${p.peak_rating}` : 'Zatím žádná hodnocená partie';
     const fr = PL.fr || { friends: [], incoming: [], outgoing: [] }, has = l => l.some(f => f.id === p.id);
-    $('opActions').innerHTML = has(fr.friends) ? `<button class="btn green" data-vs="${esc(p.id)}" data-name="${esc(p.username)}">⚔ Vyzvat</button>`
+    $('opActions').innerHTML = has(fr.friends) ? `<button class="btn green" data-vs="${esc(p.id)}" data-name="${esc(p.username)}">${ICON.swords}Vyzvat</button>`
       : has(fr.incoming) ? `<button class="btn green" data-facc="${esc(p.id)}">Přijmout přátelství</button>`
       : has(fr.outgoing) ? '<span class="muted small">Žádost o přátelství odeslána</span>'
       : `<button class="btn green" data-addf="${esc(p.username)}">+ Přidat do přátel</button>`;
@@ -2260,10 +2275,10 @@ function coachSay(i, cls) {
       ? (done ? ` Soupeř toho hned využil – <b>${czSan(reply.san)}</b> a vzal ti ${ACC[reply.captured]}.` : ` Soupeř teď může hrát <b>${czSan(reply.san)}</b> a vzít ti ${ACC[reply.captured]}.`) : '';
   const pick = a => a[i % a.length];
   switch (cls) {
-    case 'brilliant': return pick([`Brilantní! ${san} je oběť, kterou by našel málokdo. 🔥`, `Páni, ${san}!! Odvážná a správná oběť.`]);
-    case 'great': return `Skvělé! ${san} byl jediný tah, který držel pozici. 💪`;
-    case 'tricky': return `Záludné! ${san} nastražil past – uvidíme, jestli na ni soupeř skočí. 😏`;
-    case 'best': return pick([`Výborně, ${san} je nejlepší tah. 👍`, `Přesně tak! ${san} bych zahrál taky.`, `${san} – nejlepší tah, jen tak dál.`]);
+    case 'brilliant': return pick([`Brilantní! ${san} je oběť, kterou by našel málokdo.`, `Páni, ${san}!! Odvážná a správná oběť.`]);
+    case 'great': return `Skvělé! ${san} byl jediný tah, který držel pozici.`;
+    case 'tricky': return `Záludné! ${san} nastražil past – uvidíme, jestli na ni soupeř skočí.`;
+    case 'best': return pick([`Výborně, ${san} je nejlepší tah.`, `Přesně tak! ${san} bych zahrál taky.`, `${san} – nejlepší tah, jen tak dál.`]);
     case 'excellent': return pick([`Výborný tah ${san}.`, `${san} je velmi dobrý tah.`]) + (best ? ` O chlup lepší bylo ${bestTxt}.` : '');
     case 'good': return `${san} je v pořádku.` + (best ? ` Silnější bylo ${bestTxt}.` : '');
     case 'inaccuracy': return `${san} je nepřesnost.${threat}` + (best ? ` Lepší bylo ${bestTxt}.` : '');
