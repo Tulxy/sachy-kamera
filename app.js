@@ -473,9 +473,10 @@ function toPlayer() {
   } else setStatus(who, matchMedia('(pointer: coarse)').matches ? 'Táhni figurkou prstem, nebo klepni odkud → kam.' : 'Táhni figurkou myší, nebo klikni odkud → kam.');
 }
 
-function playerMove(m, snap) {
+function playerMove(m, snap, alts) {
   if (G.phase !== 'player') return;
   clearCandidates();
+  const ply = G.chess.history().length;
   let mv;
   try { mv = G.chess.move(moveObj(m)); } catch { return; }
   G.lastMove = mv; G.selected = null; G.arrows = [];
@@ -483,6 +484,8 @@ function playerMove(m, snap) {
   moveSound(mv);
   if (G.mode === 'physical') vision.setReference(snap);
   render(); renderMoves();
+  // tah poznaný kamerou jde opravit jedním klepnutím, dokud soupeř neodehraje
+  if (alts && G.engine !== 'online') showFix(mv, ply, snap, alts);
   if (G.engine === 'online') onlineSend(mv);
   if (checkEnd()) return;
   if (G.engine === 'human') toPlayer();
@@ -545,10 +548,11 @@ function confirmMove(auto = false, snap = null) {
     }
     const ranked = vision.rankMoves(G.chess, per, thr);
     const [b1, b2] = ranked;
-    if (b1 && b1.score > 0 && (!b2 || b1.score - b2.score > thr * 0.75)) playerMove(b1.m, snap);
+    const altsOf = m => ranked.filter(x => x.m !== m && x.score > -thr * 4).slice(0, 3).map(x => x.m);
+    if (b1 && b1.score > 0 && (!b2 || b1.score - b2.score > thr * 0.75)) playerMove(b1.m, snap, altsOf(b1.m));
     else {
       showCandidates('Který tah jsi zahrál?', ranked.slice(0, 4).map(({ m }) =>
-        [`${czSan(m.san)} (${m.from}→${m.to})`, () => playerMove(m, snap)]));
+        [`${czSan(m.san)} (${m.from}→${m.to})`, () => playerMove(m, snap, altsOf(m))]));
       setStatus('Nejsem si jistý tahem', 'Vyber správný tah, nebo ho zadej myší na desce.', true);
       say('Nejsem si jistý, jaký tah jsi zahrál.');
     }
@@ -622,8 +626,36 @@ function undo() {
   }
 }
 
+// Oprava špatně rozpoznaného tahu: figurky na desce zůstanou, změní se jen zápis
+function showFix(mv, ply, snap, alts) {
+  G.fix = { ply, snap, cands: [mv, ...alts] };
+  showCandidates(`Rozpoznáno: ${czSan(mv.san)} (${mv.from}→${mv.to}). Špatně? Klepni na správný tah:`, [
+    ...alts.map(m => [`${czSan(m.san)} (${m.from}→${m.to})`, () => fixMove(m)]),
+    ['Jiný tah…', () => fixMove(null)],
+  ]);
+  $('candidates').classList.add('fix');
+  requestAnimationFrame(() => $('candidates').scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+}
+function fixMove(m) {
+  const f = G.fix;
+  if (!f || G.chess.history().length !== f.ply + 1 || !['thinking', 'execute', 'player'].includes(G.phase)) { clearCandidates(); return; }
+  G.reqId++;                       // zruší přemýšlení soupeře nad špatnou pozicí
+  G.pending = null; G.arrows = [];
+  clockStop(false);
+  G.chess.undo();
+  G.lastMove = G.chess.history({ verbose: true }).at(-1) || null;
+  setPhase('player');
+  if (m) { playerMove(m, f.snap, f.cands.filter(x => x.from + x.to !== m.from + m.to)); say(`Opraveno na ${czSan(m.san)}.`); return; }
+  clearCandidates();
+  vision.setReference(f.snap);     // deska už tah obsahuje, tak ho jen zadej na obrazovce
+  render(); renderMoves();
+  toPlayer();
+  setStatus('Zadej správný tah', 'Figurky nech na šachovnici, jak jsou – tah jen zadej myší nebo prstem na desce.');
+}
+
 function showCandidates(title, items) {
   const el = $('candidates');
+  el.classList.remove('fix');
   el.innerHTML = title ? `<div class="t">${title}</div>` : '';
   for (const [label, fn] of items) {
     const b = document.createElement('button');
@@ -633,7 +665,7 @@ function showCandidates(title, items) {
     el.appendChild(b);
   }
 }
-function clearCandidates() { $('candidates').innerHTML = ''; }
+function clearCandidates() { $('candidates').innerHTML = ''; $('candidates').classList.remove('fix'); G.fix = null; }
 
 function renderMoves() {
   drawMoveList();

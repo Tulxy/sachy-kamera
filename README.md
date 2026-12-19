@@ -36,6 +36,7 @@ Bez internetu / lokálně: dvojklik na `spustit.command` → http://localhost:87
    a zmáčkni mezerník znovu.
 
 Když se kamera pohne, zkalibruj znovu. Když aplikace tahy nevidí nebo plete, uprav **Citlivost**.
+Když aplikace pozná tah špatně, klepni pod tahem na ten správný (nebo **Jiný tah…** a zadej ho na obrazovce). Figurky na desce nech, jak jsou. Jde to, dokud soupeř neodehraje svůj tah.
 Pokud se pozice rozjede, srovnej figurky podle obrazovky a dej **Přenačíst pozici**.
 
 ## Aktualizace
