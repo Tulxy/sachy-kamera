@@ -88,3 +88,11 @@ export function errorText(e) {
 export const botRecords = () => q(client().from('bot_records').select('bot, w, l, d, stars'));
 export const saveBotRecords = rows => q(client().from('bot_records')
   .upsert(rows.map(r => ({ bot: r.bot, w: r.w, l: r.l, d: r.d, stars: r.stars, updated_at: new Date().toISOString() })), { onConflict: 'user_id,bot' }));
+
+// Počítadla pro úspěchy: { reviews, brilliant, coach }
+export async function userStats() {
+  const rows = await q(client().from('user_stats').select('reviews, brilliant, coach'));
+  return rows[0] || null;
+}
+export const saveUserStats = s => q(client().from('user_stats')
+  .upsert({ reviews: s.reviews, brilliant: s.brilliant, coach: s.coach, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }));

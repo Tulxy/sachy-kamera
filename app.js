@@ -1600,7 +1600,7 @@ function showAccount(user, event) {
   $('authCard').hidden = !!user;
   $('accIn').hidden = !user;
   $('tabAccount').textContent = user ? account.displayName(user) : 'Přihlásit';
-  if (user) syncBotRecords(); else botSyncUser = null;
+  if (user) { syncBotRecords(); syncEv(); } else { botSyncUser = null; evSyncUser = null; }
   if (user) {
     if (event === undefined || event === 'SIGNED_IN') checkInviteLink();
     $('accName').textContent = account.displayName(user);
@@ -2808,7 +2808,31 @@ function botSay(text) {
 // ================================================================ úspěchy (vlastní odznaky)
 // Počítají se z historie partií (účet), bilance proti botům a událostí v tomto zařízení (rozbory, trenér).
 const EV = Object.assign({ reviews: 0, brilliant: 0, coach: 0, reviewed: [] }, JSON.parse(localStorage.getItem('sachy.ev') || '{}'));
-const saveEv = () => localStorage.setItem('sachy.ev', JSON.stringify(EV));
+const saveEv = () => { localStorage.setItem('sachy.ev', JSON.stringify(EV)); pushEv(); };
+// Synchronizace přes účet: po přihlášení se u každého počítadla vezme vyšší hodnota
+let evSyncUser = null;
+async function syncEv() {
+  const u = account.currentUser();
+  if (!u || evSyncUser === u.id) return;
+  evSyncUser = u.id;
+  try {
+    const row = await social.userStats();
+    let changed = !row;
+    for (const k of ['reviews', 'brilliant', 'coach']) {
+      const v = Math.max(EV[k] || 0, row?.[k] || 0);
+      if (v !== (row?.[k] || 0)) changed = true;
+      EV[k] = v;
+    }
+    localStorage.setItem('sachy.ev', JSON.stringify(EV));
+    if (changed) await social.saveUserStats(EV);
+    checkAchievements();
+  } catch { evSyncUser = null; }   // tabulka ještě není nebo výpadek – zůstává místní stav
+}
+function pushEv() {
+  const u = account.currentUser();
+  if (!u || evSyncUser !== u.id) return;
+  social.saveUserStats(EV).catch(() => { evSyncUser = null; });
+}
 const glyphOf = k => (ICON[k] || '').replace(/^<svg[^>]*>|<\/svg>$/g, '');
 const GLYPH = {
   star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9Z"/>',

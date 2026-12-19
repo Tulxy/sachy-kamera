@@ -852,3 +852,23 @@ create policy "bot_records own insert" on public.bot_records for insert to authe
 create policy "bot_records own update" on public.bot_records for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 revoke all on public.bot_records from anon, public;
 grant select, insert, update on public.bot_records to authenticated;
+
+-- =====================================================================
+-- Počítadla pro úspěchy (rozbory, brilantní tahy, partie s trenérem) – synchronizace mezi zařízeními
+-- =====================================================================
+create table if not exists public.user_stats (
+  user_id    uuid primary key references auth.users (id) on delete cascade default auth.uid(),
+  reviews    integer not null default 0 check (reviews between 0 and 1000000),
+  brilliant  integer not null default 0 check (brilliant between 0 and 1000000),
+  coach      integer not null default 0 check (coach between 0 and 1000000),
+  updated_at timestamptz not null default now()
+);
+alter table public.user_stats enable row level security;
+drop policy if exists "user_stats own select" on public.user_stats;
+drop policy if exists "user_stats own insert" on public.user_stats;
+drop policy if exists "user_stats own update" on public.user_stats;
+create policy "user_stats own select" on public.user_stats for select to authenticated using (user_id = auth.uid());
+create policy "user_stats own insert" on public.user_stats for insert to authenticated with check (user_id = auth.uid());
+create policy "user_stats own update" on public.user_stats for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+revoke all on public.user_stats from anon, public;
+grant select, insert, update on public.user_stats to authenticated;
