@@ -122,14 +122,21 @@
     <div class="panel" data-panel="game">
       <!-- nastavení nové hry -->
       <div id="setup">
-        <div class="subtabs setup-tabs" id="engineSeg">
-          <button data-tab="bot">Boti</button>
-          <button data-tab="stockfish">Stockfish</button>
-          <button data-tab="online">Online</button>
-          <button data-tab="human">Dva hráči</button>
-          <button data-tab="record">Zápis partie</button>
-          <button data-tab="free">Volná deska</button>
-          <button data-tab="tri">Pro 3</button>
+        <div class="mode-pick">
+          <div class="mode-grp" id="modeGrp">
+            <button type="button" data-grp="pc">Počítač</button>
+            <button type="button" data-grp="online">Online</button>
+            <button type="button" data-grp="people">S člověkem</button>
+          </div>
+          <div class="mode-sub" id="engineSeg">
+            <button type="button" data-grp="pc" data-tab="bot">Boti</button>
+            <button type="button" data-grp="pc" data-tab="stockfish">Stockfish</button>
+            <button type="button" data-grp="online" data-tab="online" hidden>Online</button>
+            <button type="button" data-grp="people" data-tab="human">Dva hráči</button>
+            <button type="button" data-grp="people" data-tab="record">Zápis partie</button>
+            <button type="button" data-grp="people" data-tab="tri">Pro 3</button>
+            <button type="button" class="mode-free" data-tab="free">Volná deska<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          </div>
         </div>
         <p class="muted small tab-hint" id="tabHint"></p>
         <div id="gameOpts">

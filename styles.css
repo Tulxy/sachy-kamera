@@ -1260,3 +1260,18 @@ a, .card-head a { color: var(--accent); }
 .pbar.turn .pname, .pbar.turn .pname small, .pbar.turn .caps, .pbar.turn .caps b { color: #161616; }
 .pbar.turn .turn-tag { background: #161616; color: var(--accent); }
 .pbar.turn .clock.on { background: #161616; color: #fff; }
+
+/* --- výběr režimu: tři skupiny v jednom řádku, pod nimi podtyp --- */
+.mode-pick { margin: 14px 0 0; flex: none; }
+.mode-grp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--panel2); border-radius: 12px; padding: 4px; }
+.mode-grp button { background: none; border: 0; border-radius: 9px; padding: 10px 6px; color: var(--muted); font-weight: 700; font-size: 14.5px; white-space: nowrap; }
+.mode-grp button:hover { color: #fff; }
+.mode-grp button.on { background: #2c2c2c; color: #fff; }
+.mode-sub { display: flex; align-items: center; gap: 6px; margin-top: 10px; min-height: 32px; flex-wrap: wrap; }
+.mode-sub button { background: none; border: 1px solid #333; border-radius: 999px; padding: 6px 13px; color: #bdbdbd; font-weight: 600; font-size: 13px; white-space: nowrap; }
+.mode-sub button:hover { border-color: #4a4a4a; color: #fff; }
+.mode-sub button.on { background: var(--accent); border-color: var(--accent); color: #161616; }
+.mode-sub button[hidden] { display: none; }
+.mode-sub .mode-free { margin-left: auto; border: 0; padding: 6px 2px 6px 8px; color: var(--muted); display: inline-flex; align-items: center; gap: 2px; }
+.mode-sub .mode-free svg { width: 15px; height: 15px; }
+.mode-sub .mode-free.on { background: none; color: var(--accent); }

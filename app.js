@@ -979,7 +979,7 @@ function previewSetup() {
 }
 
 // záložka spouštění: boti / trenér / Stockfish / online / dva hráči jsou nastavení hry, volná deska a pro 3 jen odkazují dál
-const SETUP = { tab: null };
+const SETUP = { tab: null, grp: 'pc', last: { pc: 'bot', online: 'online', people: 'human' } };
 const setupTab = () => SETUP.tab || (cfg.engine === 'human' ? (cfg.record ? 'record' : 'human') : cfg.engine === 'online' ? cfg.engine
   : cfg.engine === 'stockfish' ? 'stockfish' : 'bot');
 const TAB_HINT = {
@@ -1003,6 +1003,11 @@ function setSetupTab(t) {
 function updateSetup() {
   const tab = setupTab();
   document.querySelectorAll('#engineSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  // hlavní skupina (Počítač / Online / S člověkem) a pod ní jen její podtypy; volná deska skupinu nemění
+  const grp = { bot: 'pc', stockfish: 'pc', online: 'online', human: 'people', record: 'people', tri: 'people' }[tab];
+  if (grp) { SETUP.grp = grp; SETUP.last[grp] = tab; }
+  document.querySelectorAll('#modeGrp button').forEach(b => b.classList.toggle('on', b.dataset.grp === SETUP.grp && tab !== 'free'));
+  document.querySelectorAll('#engineSeg button[data-grp]').forEach(b => { b.hidden = b.dataset.grp !== SETUP.grp || SETUP.grp === 'online'; });
   $('tabHint').textContent = TAB_HINT[tab];
   $('gameOpts').hidden = tab === 'free' || tab === 'tri' || !$('invite').hidden;
   $('freeBox').hidden = tab !== 'free';
@@ -1116,6 +1121,7 @@ function buildSetup() {
   $('wizSum').onclick = e => { const r = e.target.closest('[data-go]'); if (r) wizGo(+r.dataset.go, true); };
   for (const id of ['colorSeg', 'timeChips', 'modeSeg']) $(id).addEventListener('click', e => { if (e.target.closest('button')) setTimeout(wizAuto, 120); });
   document.querySelectorAll('#engineSeg button').forEach(b => b.onclick = () => setSetupTab(b.dataset.tab));
+  document.querySelectorAll('#modeGrp button').forEach(b => b.onclick = () => setSetupTab(SETUP.last[b.dataset.grp]));
   document.querySelectorAll('#colorSeg button').forEach(b => b.onclick = () => { cfg.color = b.dataset.color; updateSetup(); });
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { cfg.mode = b.dataset.mode; updateSetup(); });
   $('botList').onclick = e => { const b = e.target.closest('[data-bot]'); if (b) { cfg.levels.bot = +b.dataset.bot; updateSetup(); } };
