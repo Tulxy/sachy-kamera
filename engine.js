@@ -268,6 +268,10 @@ function think(fen, level, maxTime) {
   root.sort((a, b) => b.score - a.score);
   deadline = Date.now() + L.time;
   nodes = 0;
+  // Tahy do best − slack musí mít přesné skóre: z nich se pak náhodně / podle stylu vybírá.
+  // Horší tahy stačí odříznout (jejich skóre je jen horní mez), jinak by vypadaly skoro jako nejlepší.
+  const styledBot = L.style && L.style !== 'balanced';
+  const slack = L.margin + (styledBot ? (L.style === 'chaotic' ? 90 : 35) : 0);
   let completed = null;
 
   for (let d = 1; d <= L.depth; d++) {
@@ -276,7 +280,7 @@ function think(fen, level, maxTime) {
       let best = -INF;
       for (const m of root) {
         make(m);
-        const a = best === -INF ? -INF : best - L.margin - 1;
+        const a = best === -INF ? -INF : best - slack - 1;
         const s = -negamax(d - 1, -INF, -a, 1);
         unmake();
         res.push({ m, s });
@@ -297,7 +301,7 @@ function think(fen, level, maxTime) {
   if (!completed) return root[0];
   const best = Math.max(...completed.map(x => x.s));
   const margin = best > MATE - 1000 ? 0 : L.margin;
-  if (L.style && L.style !== 'balanced' && best <= MATE - 1000) return styled(completed, best, margin, L.style);
+  if (styledBot && best <= MATE - 1000) return styled(completed, best, margin, L.style);
   const cands = completed.filter(x => x.s >= best - margin);
   return cands[(Math.random() * cands.length) | 0].m;
 }
