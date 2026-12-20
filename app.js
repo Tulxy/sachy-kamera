@@ -1401,24 +1401,22 @@ async function runReview() {
 }
 
 // Přesnost partie jako na lichess: vážený průměr (váha = jak divoká byla pozice) a harmonický průměr, zprůměrované
+// Přesnost partie. Kalibrováno na 14 partiích z chess.com s jejich přesností: přísnější penalizace ztráty
+// (0.075 místo lichessových 0.04354) a mocninný průměr (p = 0.5), aby chyby stáhly přesnost dolů jako na chess.com.
+// Původní vzorec lichess vycházel v průměru o 3 body výš, u slabších výkonů až o 10.
 function gameAccuracy(S = RV) {
   const n = S.moves.length;
   if (!n || S.evals.some(e => !e)) return null;
-  const wp = S.evals.map(e => winPct(evCp(e)));
-  const ws = Math.max(2, Math.min(8, Math.floor(n / 10)));
-  const windows = [];
-  for (let k = 0; k < ws - 2; k++) windows.push(wp.slice(0, ws));
-  for (let i = 0; i + ws <= wp.length; i++) windows.push(wp.slice(i, i + ws));
-  const sd = xs => { const m = xs.reduce((a, x) => a + x, 0) / xs.length; return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / xs.length); };
   const out = {};
   for (const c of ['w', 'b']) {
-    let sw = 0, swa = 0, inv = 0, k = 0;
+    let sum = 0, k = 0;
     for (let i = 1; i <= n; i++) {
       if (S.moves[i - 1].color !== c) continue;
-      const r = classify(i, S), w = Math.max(0.5, Math.min(12, sd(windows[i - 1] || windows.at(-1))));
-      sw += w; swa += w * r.acc; inv += 1 / Math.max(r.acc, 1); k++;
+      const loss = Math.max(0, pctFor(S.evals[i - 1], c) - pctFor(S.evals[i], c));
+      const acc = Math.max(1, Math.min(100, 103.1668 * Math.exp(-0.075 * loss) - 3.1669));
+      sum += Math.sqrt(acc); k++;
     }
-    out[c] = k ? +(((swa / sw) + (k / inv)) / 2).toFixed(1) : null;
+    out[c] = k ? +((sum / k) ** 2).toFixed(1) : null;
   }
   return out;
 }
