@@ -461,6 +461,7 @@ function startGame() {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
     pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null, free: false, startFen: null,
     coach: !!cfg.coach && isBotEngine(cfg.engine), helped: !!cfg.coach && isBotEngine(cfg.engine), undid: false, botTalk: -9,
+    opening: isBotEngine(cfg.engine) ? OPENINGS.find(o => o.id === cfg.opening) || null : null, openLeft: false,
   });
   G.reqId++;
   clearCandidates();
@@ -611,6 +612,34 @@ function toPlayer() {
       ? 'Zahraj tah na šachovnici a zmáčkni mezerník.'
       : 'Kamera není nastavená – nastav ji v záložce Kamera, nebo táhni myší.');
   } else setStatus(who, matchMedia('(pointer: coarse)').matches ? 'Táhni figurkou prstem, nebo klepni odkud → kam.' : 'Táhni figurkou myší, nebo klikni odkud → kam.');
+  openingStatus(who);
+}
+
+// ---------------------------------------------------------------- nacvičování zahájení v partii s botem
+// Bot hraje tahy z vybraného zahájení, dokud hráč drží teorii; hráči se ukazuje, který tah je na řadě.
+function theoryLeft() {
+  const o = G.opening;
+  if (!o || G.openLeft || !isBotEngine(G.engine) || G.startFen) return null;
+  const line = o.moves.split(' '), h = G.chess.history();
+  if (h.length >= line.length) return null;
+  for (let i = 0; i < h.length; i++) if (h[i] !== line[i]) {
+    G.openLeft = true;
+    toast(`Opustil jsi teorii zahájení ${o.name} – teď se hraje volně.`);
+    return null;
+  }
+  return line[h.length];
+}
+function theoryMove() {
+  const san = theoryLeft();
+  if (!san) return null;
+  try { const m = new Chess(G.chess.fen()).move(san); return { from: m.from, to: m.to, promotion: m.promotion }; } catch { return null; }
+}
+function openingStatus(who) {
+  const o = G.opening;
+  if (!o || G.phase !== 'player' || !isBotEngine(G.engine)) return;
+  const san = theoryLeft(), line = o.moves.split(' '), n = G.chess.history().length;
+  if (san) setStatus(who, `${o.name}: teď se hraje ${czSan(san)} (tah ${Math.floor(n / 2) + 1} z ${Math.ceil(line.length / 2)}).`);
+  else if (!G.openLeft && n >= line.length && n < line.length + 2) setStatus(who, `Zahájení ${o.name} máš za sebou, dál se hraje volně.`);
 }
 
 function playerMove(m, snap, alts) {
@@ -656,8 +685,8 @@ async function engineTurn() {
   const id = ++G.reqId, fen = G.chess.fen();
   const maxTime = CK.enabled ? Math.max(80, CK.t[me] / 30 + CK.inc * 0.7) : undefined;
   const t0 = performance.now();
-  let move;
-  try { move = await getEngine(G.engine).bestMove(fen, G.level, maxTime); }
+  let move = theoryMove();
+  if (!move) try { move = await getEngine(G.engine).bestMove(fen, G.level, maxTime); }
   catch (e) { if (id === G.reqId) setStatus('Engine selhal', String(e?.message || e), true); return; }
   if (cfg.botThink && move && id === G.reqId) {
     let guess = null;
@@ -930,6 +959,10 @@ function updateSetup() {
   $('botBox').hidden = !botEng;
   if (botEng) renderBots();
   $('coachRow').hidden = human || net;
+  $('openRow').hidden = human || net;
+  const op = OPENINGS.find(o => o.id === cfg.opening);
+  $('optOpening').value = op ? op.id : '';
+  $('openHint').textContent = op ? `${op.idea} Bot hraje podle teorie, dokud ji dodržuješ. Tvůj další tah ti napíšu do stavu nahoře.` : 'Partie začne normálně, bez nacvičování zahájení.';
   $('optCoach').checked = !!cfg.coach;
   $('thinkRow').hidden = human || net;
   $('optThink').checked = cfg.botThink !== false;
@@ -961,6 +994,15 @@ function buildSetup() {
   $('level').oninput = e => { cfg.levels[cfg.engine] = +e.target.value; updateSetup(); };
   $('ratedChk').onchange = e => { cfg.rated = e.target.checked; save(); };
   $('optCoach').onchange = e => { cfg.coach = e.target.checked; save(); };
+  $('optOpening').innerHTML = '<option value="">Bez zahájení</option>'
+    + [['w', 'Za bílé'], ['b', 'Za černé']].map(([s, l]) => `<optgroup label="${l}">${OPENINGS.filter(o => o.side === s)
+      .map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`).join('');
+  $('optOpening').onchange = e => {
+    cfg.opening = e.target.value || null;
+    const o = OPENINGS.find(x => x.id === cfg.opening);
+    if (o && cfg.color !== 'random') cfg.color = o.side;   // zahájení za bílé hraješ bílými
+    updateSetup();
+  };
   $('optThink').onchange = e => { cfg.botThink = e.target.checked; save(); };
   $('timeChips').innerHTML = TIMES.map(([id, label, sub]) => `<button data-time="${id}">${label}<small>${sub}</small></button>`).join('');
   document.querySelectorAll('#timeChips button').forEach(b => b.onclick = () => { cfg.time = b.dataset.time; updateSetup(); });
