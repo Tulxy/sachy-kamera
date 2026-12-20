@@ -1191,3 +1191,5 @@ a, .card-head a { color: var(--accent); }
 .warn-text { color: #f3b26a; }
 .rec-end { margin-top: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .rec-end .ed-btns { margin-top: 8px; }
+#recRatedBox { margin-top: 12px; }
+#recOppRating { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); color: inherit; border: 1px solid var(--line); font: inherit; }

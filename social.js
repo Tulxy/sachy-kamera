@@ -83,6 +83,9 @@ export function errorText(e) {
   if (/bad_username/.test(m)) return 'Přezdívka musí mít 3–20 znaků: písmena bez diakritiky, čísla, _ . -';
   if (/too_many/.test(m)) return 'Máš moc neodpovězených žádostí.';
   if (/not_friend/.test(m)) return 'Vyzvat můžeš jen přítele.';
+  if (/already_rated/.test(m)) return 'Tahle partie už rating změnila.';
+  if (/bad_rating/.test(m)) return 'Rating soupeře musí být číslo mezi 100 a 3500.';
+  if (/not_admin/.test(m)) return 'Tohle může jen admin.';
   if (/failed to fetch|network/i.test(m)) return 'Nepodařilo se spojit se serverem.';
   return 'Něco se nepovedlo: ' + m;
 }
@@ -93,6 +96,7 @@ export const chesscomLink = username => rpc('chesscom_link', { p_username: usern
 export const chesscomVerify = () => rpc('chesscom_verify');
 export const chesscomUnlink = () => rpc('chesscom_unlink');
 export const chesscomImport = months => rpc('chesscom_import', { p_months: months });
+export const rateGame = (id, oppRating) => rpc('admin_rate_game', { p_game: id, p_opp_rating: oppRating });
 export function chesscomError(e) {
   const m = String(e?.message || e);
   if (/bad_username/.test(m)) return 'Tohle nevypadá jako uživatelské jméno na chess.com.';

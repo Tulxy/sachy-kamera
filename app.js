@@ -461,13 +461,17 @@ function showLive(on) {
 
 function startGame() {
   if (cfg.engine === 'online') { onlineCreate(); return; }
+  if (cfg.engine === 'human' && cfg.record && !$('navAdmin').hidden && $('recRated').checked && !(+$('recOppRating').value >= 100 && +$('recOppRating').value <= 3500)) {
+    toast('Zadej rating soupeře (100–3500), nebo vypni Hodnocená partie.'); $('recOppRating').focus(); return;
+  }
   const c = cfg.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : cfg.color;
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
     pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null, free: false, startFen: null, record: null,
     coach: !!cfg.coach && isBotEngine(cfg.engine), helped: !!cfg.coach && isBotEngine(cfg.engine), undid: false, botTalk: -9,
     opening: isBotEngine(cfg.engine) ? OPENINGS.find(o => o.id === cfg.opening) || null : null, openLeft: false,
-    record: cfg.engine === 'human' && cfg.record ? { name: ($('recOpp').value.trim() || 'Anonym').replace(/["\\\[\]]/g, '').slice(0, 40) } : null,
+    record: cfg.engine === 'human' && cfg.record ? { name: ($('recOpp').value.trim() || 'Anonym').replace(/["\\\[\]]/g, '').slice(0, 40),
+      oppRating: !$('navAdmin').hidden && $('recRated').checked ? +$('recOppRating').value || null : null } : null,
   });
   G.reqId++;
   clearCandidates();
@@ -951,6 +955,8 @@ function updateSetup() {
   $('gameOpts').hidden = tab === 'free' || tab === 'tri';
   $('freeBox').hidden = tab !== 'free';
   $('recBox').hidden = tab !== 'record';
+  $('recRatedBox').hidden = $('navAdmin').hidden;
+  $('recOppRating').hidden = !$('recRated').checked;
   if (tab === 'record') loadRecFriends();
   $('triBox').hidden = tab !== 'tri';
   $('optLive').closest('label').hidden = tab === 'online';
@@ -1008,6 +1014,8 @@ function buildSetup() {
   $('optOpening').innerHTML = '<option value="">Bez zahájení</option>'
     + [['w', 'Za bílé'], ['b', 'Za černé']].map(([s, l]) => `<optgroup label="${l}">${OPENINGS.filter(o => o.side === s)
       .map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}</optgroup>`).join('');
+  $('recRated').onchange = () => { $('recOppRating').hidden = !$('recRated').checked; if ($('recRated').checked) $('recOppRating').focus(); };
+  $('recOpp').oninput = () => { const r = REC_RATINGS.get($('recOpp').value.trim().toLowerCase()); if (r && $('recRated').checked) $('recOppRating').value = r; };
   $('optOpening').onchange = e => {
     cfg.opening = e.target.value || null;
     const o = OPENINGS.find(x => x.id === cfg.opening);
@@ -1746,7 +1754,17 @@ function recordGame(title, sub) {
     if (row.opponent !== 'bot' || !/opponent_check|check constraint/.test(String(e?.message))) throw e;
     return account.saveGame({ ...row, opponent: 'builtin', level: null });
   });
-  G.saved.then(() => { $('resultSaved').textContent = '✓ Uloženo do historie'; HIST.stale = true; if (activeTab() === 'account') loadHistory(); })
+  G.saved.then(async id => {
+    $('resultSaved').textContent = '✓ Uloženo do historie'; HIST.stale = true;
+    if (rec?.oppRating && id) {
+      try {
+        const r = await social.rateGame(id, rec.oppRating);
+        $('resultSaved').textContent = `✓ Uloženo · rating ${signedDelta(r.overall_delta)} (teď ${r.rating})`;
+        loadMyRatings();
+      } catch (e) { $('resultSaved').textContent = '✓ Uloženo, ale rating se nezměnil: ' + social.errorText(e); }
+    }
+    if (activeTab() === 'account') loadHistory();
+  })
     .catch(e => { $('resultSaved').textContent = 'Partii se nepodařilo uložit: ' + account.errorText(e); });
 }
 
@@ -2261,7 +2279,7 @@ function socialStart(user) {
   loadMyRatings();
   PL.stop = social.watchChallenges(user.id, refreshSocial);
   triResume();
-  checkAdmin();
+  checkAdmin().then(() => { if (G.phase === 'setup') updateSetup(); });
 }
 function socialStop() {
   if (PL.stop) PL.stop();
@@ -4036,13 +4054,15 @@ $('sanGo').onclick = sanSubmit;
 $('sanIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sanSubmit(); } e.stopPropagation(); };
 // kamarádi do nabídky soupeřů v zápisu partie
 let recFriendsLoaded = false;
+const REC_RATINGS = new Map();   // jméno kamaráda → jeho rating (předvyplní rating soupeře)
 async function loadRecFriends() {
   const u = account.currentUser();
   if (recFriendsLoaded || !u) return;
   recFriendsLoaded = true;
   try {
     const fr = await social.friends(u.id);
-    $('recFriends').innerHTML = fr.friends.map(p => `<option value="${esc(p.username || '')}">`).join('');
+    fr.friends.forEach(p => p.username && REC_RATINGS.set(p.username.toLowerCase(), p.rating));
+    $('recFriends').innerHTML = fr.friends.map(p => `<option value="${esc(p.username || '')}">${p.rating ? p.rating : ''}</option>`).join('');
   } catch { recFriendsLoaded = false; }
 }
 $('freeLink').onclick = () => startFree();

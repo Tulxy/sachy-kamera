@@ -157,6 +157,10 @@
           <input id="recOpp" list="recFriends" maxlength="40" placeholder="Anonym" autocomplete="off" spellcheck="false">
           <datalist id="recFriends"></datalist>
           <p class="muted small rec-hint">Vyber kamaráda z aplikace, nebo napiš jakékoli jméno. Když nic nevyplníš, uloží se jako Anonym.</p>
+          <div id="recRatedBox" hidden>
+            <label class="toggle card-toggle"><input type="checkbox" id="recRated"><span></span><div><b>Hodnocená partie</b><small>Po skončení se ti podle výsledku změní rating, jako by šlo o partii proti hráči se zadaným ratingem. Jen pro admina.</small></div></label>
+            <input id="recOppRating" type="number" min="100" max="3500" step="1" inputmode="numeric" placeholder="Rating soupeře, např. 1200">
+          </div>
         </div>
 
         <h3>Čas</h3>

@@ -1597,3 +1597,48 @@ grant execute on function public.chesscom_link(text) to authenticated;
 grant execute on function public.chesscom_verify() to authenticated;
 grant execute on function public.chesscom_unlink() to authenticated;
 grant execute on function public.chesscom_import(int) to authenticated;
+-- =====================================================================
+-- Hodnocení ručně zapsané partie (jen admin). Elo jako u importu z chess.com:
+-- proti zadanému ratingu soupeře, K 40 (do 30 partií) / 20, mód podle tempa partie.
+-- Každá partie jde ohodnotit jen jednou (záznam v manual_rated, kam uživatelé nemají přístup).
+create table if not exists public.manual_rated (
+  game_id    uuid primary key references public.games (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+alter table public.manual_rated enable row level security;
+revoke all on public.manual_rated from anon, authenticated;
+
+create or replace function public.admin_rate_game(p_game uuid, p_opp_rating int) returns json
+language plpgsql security definer set search_path = public as $$
+declare
+  g games; m text; sw float; ew float; d int; od int; rr ratings; prat int; pgames int;
+begin
+  if not is_admin() then raise exception 'not_admin'; end if;
+  if p_opp_rating is null or p_opp_rating not between 100 and 3500 then raise exception 'bad_rating'; end if;
+  select * into g from games where id = p_game and user_id = auth.uid() for update;
+  if not found then raise exception 'no_game'; end if;
+  if g.opponent <> 'human' or g.color is null or g.player_result is null then raise exception 'not_recorded'; end if;
+  insert into manual_rated (game_id) values (g.id) on conflict do nothing;
+  if not found then raise exception 'already_rated'; end if;
+  m := online_mode(g.time_control);
+  sw := case g.player_result when 'win' then 1 when 'draw' then 0.5 else 0 end;
+  insert into ratings (user_id, mode) values (g.user_id, m) on conflict do nothing;
+  select * into rr from ratings where user_id = g.user_id and mode = m for update;
+  ew := 1 / (1 + power(10, (p_opp_rating - rr.rating) / 400.0));
+  d := round((case when rr.games < 30 then 40 else 20 end) * (sw - ew));
+  update ratings set rating = greatest(100, rating + d), peak = greatest(peak, rating + d), games = games + 1,
+    wins = wins + (sw = 1)::int, draws = draws + (sw = 0.5)::int, losses = losses + (sw = 0)::int where user_id = g.user_id and mode = m;
+  select p.rating, p.games into prat, pgames from profiles p where p.id = g.user_id for update;
+  ew := 1 / (1 + power(10, (p_opp_rating - prat) / 400.0));
+  od := round((case when pgames < 30 then 40 else 20 end) * (sw - ew));
+  update profiles set rating = greatest(100, rating + od), peak_rating = greatest(peak_rating, rating + od), games = games + 1,
+    wins = wins + (sw = 1)::int, draws = draws + (sw = 0.5)::int, losses = losses + (sw = 0)::int where id = g.user_id;
+  insert into rating_history (user_id, mode, rating, created_at) values
+    (g.user_id, m, greatest(100, rr.rating + d), clock_timestamp()), (g.user_id, 'overall', greatest(100, prat + od), clock_timestamp());
+  update games set rating_delta = d,
+    white_rating = case when g.color = 'w' then rr.rating else p_opp_rating end,
+    black_rating = case when g.color = 'b' then rr.rating else p_opp_rating end where id = g.id;
+  return json_build_object('delta', d, 'overall_delta', od, 'mode', m, 'rating', greatest(100, prat + od));
+end $$;
+revoke all on function public.admin_rate_game(uuid, int) from public, anon;
+grant execute on function public.admin_rate_game(uuid, int) to authenticated;
