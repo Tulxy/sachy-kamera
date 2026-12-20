@@ -1904,10 +1904,62 @@ function renderHistory() {
       <div class="sc"><div>${sw}</div><div>${sb}</div>${badge}</div>
       <div class="ac">${acc}</div>
       <div class="dt"><b>${r.moves}</b><small>${esc(date.format(new Date(r.created_at)))}</small></div>
-      <div class="act"><button class="fav ${r.favorite ? 'on' : ''}" data-fav="${esc(r.id)}" title="Oblíbená">${r.favorite ? '♥' : '♡'}</button><button class="del" data-del="${esc(r.id)}" title="Smazat partii">✕</button></div>
+      <div class="act">${human ? `<button class="edit" data-edit="${esc(r.id)}" title="Upravit soupeře${$('navAdmin').hidden ? '' : ' / započítat do Elo'}">✎</button>` : ''}<button class="fav ${r.favorite ? 'on' : ''}" data-fav="${esc(r.id)}" title="Oblíbená">${r.favorite ? '♥' : '♡'}</button><button class="del" data-del="${esc(r.id)}" title="Smazat partii">✕</button></div>
     </div>`;
   }).join('');
 }
+
+// ---------------------------------------------------------------- dodatečná úprava zapsané partie (soupeř, barva, Elo)
+const RE = { r: null, color: 'w' };
+function openRecEdit(r) {
+  if (!r) return;
+  RE.r = r;
+  const me = PL.me?.username || account.displayName(account.currentUser()) || 'Ty';
+  RE.color = r.color || (r.white_name === me ? 'w' : r.black_name === me ? 'b' : 'w');
+  const other = RE.color === 'w' ? r.black_name : r.white_name;
+  $('reOpp').value = r.opponent_name || (other && !['Bílý', 'Černý'].includes(other) ? other : '');
+  const rated = r.rating_delta != null;
+  $('reRatedBox').hidden = $('navAdmin').hidden;
+  $('reRated').checked = false; $('reRated').disabled = rated;
+  $('reRated').closest('label').querySelector('b').textContent = rated ? `Už započítáno do Elo (${signedDelta(r.rating_delta)})` : 'Započítat do Elo';
+  $('reOppRating').hidden = true; $('reOppRating').value = '';
+  $('reMsg').textContent = '';
+  reSync();
+  loadRecFriends();
+  $('recEditDlg').showModal();
+}
+function reSync() {
+  const r = RE.r, rated = r.rating_delta != null;
+  document.querySelectorAll('#reColor [data-rc]').forEach(b => { b.classList.toggle('on', b.dataset.rc === RE.color); b.disabled = rated; });
+  const res = r.result === '1/2-1/2' ? 'remíza' : (r.result === '1-0') === (RE.color === 'w') ? 'výhra' : 'prohra';
+  $('reResult').textContent = `Výsledek ${r.result.replace('1/2-1/2', '½–½')} – pro tebe ${res}.` + (rated ? ' Barvu už měnit nejde, partie je započítaná.' : '');
+}
+document.querySelectorAll('#reColor [data-rc]').forEach(b => b.onclick = () => { RE.color = b.dataset.rc; reSync(); });
+$('reClose').onclick = () => $('recEditDlg').close();
+$('reRated').onchange = () => { $('reOppRating').hidden = !$('reRated').checked; if ($('reRated').checked) $('reOppRating').focus(); };
+$('reOpp').oninput = () => { const v = REC_RATINGS.get($('reOpp').value.trim().toLowerCase()); if (v && $('reRated').checked) $('reOppRating').value = v; };
+$('reSave').onclick = async () => {
+  const r = RE.r, rate = $('reRated').checked && !$('reRated').disabled, opr = +$('reOppRating').value;
+  if (rate && !(opr >= 100 && opr <= 3500)) { $('reMsg').textContent = 'Zadej rating soupeře (100–3500).'; return; }
+  const name = ($('reOpp').value.trim() || 'Anonym').replace(/["\\\[\]]/g, '').slice(0, 40);
+  const meName = (PL.me?.username || account.displayName(account.currentUser()) || 'Hráč').slice(0, 40), c = r.rating_delta != null ? r.color : RE.color;
+  const patch = { opponent_name: name, color: c, white_name: c === 'w' ? meName : name, black_name: c === 'b' ? meName : name,
+    player_result: r.result === '1/2-1/2' ? 'draw' : (r.result === '1-0') === (c === 'w') ? 'win' : 'loss' };
+  $('reSave').disabled = true; $('reMsg').textContent = 'Ukládám…';
+  try {
+    await account.updateGame(r.id, patch);
+    Object.assign(r, patch);
+    if (rate) {
+      const res = await social.rateGame(r.id, opr);
+      r.rating_delta = res.delta;
+      $('reMsg').textContent = `Uloženo · rating ${signedDelta(res.overall_delta)} (teď ${res.rating})`;
+      loadMyRatings();
+    } else $('reMsg').textContent = 'Uloženo.';
+    renderHistory();
+    setTimeout(() => { if ($('recEditDlg').open) $('recEditDlg').close(); }, rate ? 1600 : 600);
+  } catch (err) { $('reMsg').textContent = social.errorText(err); }
+  $('reSave').disabled = false;
+};
 
 async function loadHistory() {
   if (!account.currentUser() || HIST.loading) return;
@@ -2033,6 +2085,8 @@ function buildAccount() {
       try { await account.updateGame(r.id, { favorite: r.favorite }); } catch (err) { r.favorite = !r.favorite; renderHistory(); alert(account.errorText(err)); }
       return;
     }
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { e.stopPropagation(); openRecEdit(HIST.games.find(r => r.id === ed.dataset.edit)); return; }
     const del = e.target.closest('[data-del]');
     if (del) {
       e.stopPropagation();

@@ -1198,3 +1198,6 @@ a, .card-head a { color: var(--accent); }
 .ibtn.pen-btn.on { background: #4a3a20; color: #f5c518; }
 .ibtn.pen-btn.on span { color: #f5c518; }
 #board.pen { cursor: crosshair; }
+#recEditDlg input:not([type=checkbox]) { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--panel2); color: inherit; border: 1px solid var(--line); font: inherit; }
+#recEditDlg #reOppRating { margin-top: 8px; }
+#recEditDlg #reSave { margin-top: 12px; width: 100%; }

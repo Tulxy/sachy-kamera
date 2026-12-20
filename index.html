@@ -677,6 +677,23 @@
 <div id="outBar" class="out-bar" hidden></div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
 
+<dialog id="recEditDlg" class="sheet">
+  <div class="sheet-head"><h2>Upravit zapsanou partii</h2><button class="icon-btn" id="reClose" type="button" title="Zavřít"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <h3>Soupeř</h3>
+  <input id="reOpp" list="recFriends" maxlength="40" placeholder="Anonym" autocomplete="off" spellcheck="false">
+  <h3>Hrál jsem za</h3>
+  <div class="seg colors" id="reColor">
+    <button type="button" data-rc="w" title="Bílé"><span class="ck w"></span></button>
+    <button type="button" data-rc="b" title="Černé"><span class="ck b"></span></button>
+  </div>
+  <p class="muted small" id="reResult"></p>
+  <div id="reRatedBox" hidden>
+    <label class="toggle card-toggle"><input type="checkbox" id="reRated"><span></span><div><b>Započítat do Elo</b><small>Rating se ti změní podle výsledku, jako by šlo o partii proti hráči se zadaným ratingem. Jen pro admina, každou partii jen jednou.</small></div></label>
+    <input id="reOppRating" type="number" min="100" max="3500" step="1" inputmode="numeric" placeholder="Rating soupeře, např. 1200" hidden>
+  </div>
+  <div id="reMsg" class="small"></div>
+  <button class="btn green big" id="reSave" type="button">Uložit</button>
+</dialog>
 <dialog id="chalDlg" class="sheet">
   <div class="sheet-head"><h2 id="chalTitle">Vyzvat přítele</h2><button class="icon-btn" id="chalClose" type="button" title="Zavřít"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="chalPick">
