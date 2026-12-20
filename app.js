@@ -359,7 +359,14 @@ function capturedHTML(c) {
   return html;
 }
 
+// kdo je na tahu: podbarvená lišta a štítek „Na tahu“ (jen během partie)
+function markTurn() {
+  const turn = inGame() ? G.chess.turn() : null;
+  $('barBottom').classList.toggle('turn', turn === G.orient);
+  $('barTop').classList.toggle('turn', !!turn && turn !== G.orient);
+}
 function renderBars() {
+  markTurn();
   const human = G.engine === 'human', net = G.engine === 'online';
   const lvl = ENGINES[G.engine].levels[G.level] || ENGINES[G.engine].levels[0];
   for (const [pos, color] of [['Bottom', G.orient], ['Top', opp(G.orient)]]) {
@@ -472,6 +479,7 @@ function setStatus(main, sub = '', warn = false) {
 }
 function setPhase(p) {
   G.phase = p;
+  markTurn();
   if (p !== 'thinking' && p !== 'player') G.premove = null;
   const b = $('confirm');
   b.hidden = !(G.mode === 'physical' && (p === 'player' || p === 'execute'));

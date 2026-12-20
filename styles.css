@@ -1201,3 +1201,12 @@ a, .card-head a { color: var(--accent); }
 #recEditDlg input:not([type=checkbox]) { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--panel2); color: inherit; border: 1px solid var(--line); font: inherit; }
 #recEditDlg #reOppRating { margin-top: 8px; }
 #recEditDlg #reSave { margin-top: 12px; width: 100%; }
+
+/* kdo je na tahu */
+.pbar { border-radius: 10px; padding: 0 8px; transition: background .2s, opacity .2s; }
+.pbar .turn-tag { display: none; flex: none; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: #111; background: var(--accent); padding: 3px 7px; border-radius: 5px; }
+.pbar.turn { background: #232323; box-shadow: inset 3px 0 0 var(--accent); }
+.pbar.turn .turn-tag { display: inline-block; }
+.pbar.turn .pname { color: #fff; }
+.board-col:has(.pbar.turn) .pbar:not(.turn) { opacity: .6; }
