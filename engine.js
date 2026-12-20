@@ -320,6 +320,12 @@ function styleBonus(m, st) {
     case 'positional': return center * 6 + (t === N || t === B ? ((m.from >> 4) === (me ? 7 : 0) ? 20 : 0) : 0) + (m.flag >= 4 ? 30 : 0) + (t === Q && hist.length < 20 ? -20 : 0);
     case 'tactical': return (chk ? 30 : 0) + capV * 0.12 + (m.promo ? 50 : 0);
     case 'chaotic': return Math.random() * 120 + (t === K ? 15 : 0) + (t === P && (m.to & 7) % 7 === 0 ? 20 : 0);
+    // povahy: gambity (pěšci dopředu a vývoj na začátku), výměny, lov na krále, pěšci, dáma
+    case 'gambit': return (hist.length < 24 && t === P && fwd > 0 ? 30 : 0) + (chk ? 25 : 0) + fwd * 5 + ((t === N || t === B) && (m.from >> 4) === (me ? 7 : 0) ? 20 : 0);
+    case 'trader': return m.cap ? 40 + (VAL[t] <= capV + 50 ? 35 : 0) : 0;
+    case 'kinghunter': return (7 - dist(m.to, enemyK)) * 12 + (chk ? 60 : 0);
+    case 'pawns': return t === P ? 35 + Math.max(0, fwd) * 10 : 0;
+    case 'queen': return (t === Q ? 45 : 0) + (chk ? 15 : 0);
   }
   return 0;
 }

@@ -1210,3 +1210,24 @@ a, .card-head a { color: var(--accent); }
 .pbar.turn .turn-tag { display: inline-block; }
 .pbar.turn .pname { color: #fff; }
 .board-col:has(.pbar.turn) .pbar:not(.turn) { opacity: .6; }
+
+/* --- výběr bota: seznam řádků --- */
+.bot-hero { gap: 14px; padding: 12px 14px; border-radius: 12px; }
+.bot-hero > .bot-av { width: 76px; height: 76px; border-radius: 14px; box-shadow: none; }
+.bot-list { display: block; max-height: 340px; overflow-y: auto; margin-top: 8px; padding-right: 2px; overscroll-behavior: contain; }
+.bot-list .bot-tier { margin: 10px 2px 4px; }
+.bot-list .bot-tier:first-child { margin-top: 2px; }
+.bot-row { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; border-radius: 10px; padding: 5px 8px 5px 5px; color: inherit; text-align: left; }
+.bot-row:hover { background: #1f1f1f; }
+.bot-row.on { background: #262316; box-shadow: inset 3px 0 0 var(--accent); }
+.bot-row .bot-av { width: 40px; height: 40px; border-radius: 9px; flex: none; }
+.br-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.br-txt b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-txt small { font-size: 11.5px; color: var(--muted); }
+.br-end { display: flex; align-items: center; gap: 6px; flex: none; }
+.br-end i { font-style: normal; font: 700 13px ui-monospace, "SF Mono", Menlo, monospace; color: #cfcfcf; min-width: 36px; text-align: right; }
+.bot-row.on .br-end i { color: var(--accent); }
+.br-end .bc-crown { position: static; width: 15px; height: 15px; }
+.br-end .stars { font-size: 10px; }
+@media (max-width: 760px) { .bot-list { max-height: 300px; } }
+.bot-av svg { stroke: none; stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }   /* jinak dědí obrys ikon */

@@ -3174,44 +3174,121 @@ function renderHomeFriends() {
 // ================================================================ boti
 const isBotEngine = e => ['bot', 'builtin', 'stockfish'].includes(e);
 // Kreslený avatar bota (vlastní SVG, žádné cizí obrázky)
+// Kreslené postavičky botů: busta s oblečením, výraz podle stylu hry. Ploché barvy s obrysem, bez přechodů.
+const FOL = '#2a1f18';
+function shade(hex, k) {   // k < 0 ztmaví, k > 0 zesvětlí
+  const n = parseInt(hex.slice(1), 16), f = v => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+  return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join('');
+}
+// výraz: oči, obočí, pusa
+const EXPR = {
+  aggressive: ['focus', 'angry', 'grin'], defensive: ['dot', 'calm', 'smile'], positional: ['dot', 'calm', 'soft'],
+  tactical: ['sly', 'raised', 'smirk'], chaotic: ['wide', 'raised', 'tongue'], balanced: ['dot', 'calm', 'smile'],
+  gambit: ['happy', 'raised', 'grin'], trader: ['dot', 'flat', 'flat'], kinghunter: ['focus', 'angry', 'open'],
+  pawns: ['happy', 'calm', 'smile'], queen: ['sly', 'quirk', 'grin'],
+};
+function faceParts(style, hc) {
+  const [e, br, mo] = EXPR[style] || EXPR.balanced, bc = shade(hc, -0.25);
+  const eye = (x, flip) => ({
+    dot: `<ellipse cx="${x}" cy="30" rx="2.3" ry="2.9" fill="#1d1712"/><circle cx="${x + 0.8}" cy="29" r=".85" fill="#fff"/>`,
+    wide: `<circle cx="${x}" cy="30" r="4.3" fill="#fff" stroke="${FOL}" stroke-width="1.2"/><circle cx="${x + (flip ? -0.6 : 0.6)}" cy="30.4" r="2.2" fill="#1d1712"/><circle cx="${x + 1.2}" cy="29.4" r=".8" fill="#fff"/>`,
+    happy: `<path d="M${x - 3} 31 Q${x} 27.2 ${x + 3} 31" stroke="${FOL}" stroke-width="2" fill="none" stroke-linecap="round"/>`,
+    sly: `<path d="M${x - 3} 30.2 Q${x} 28.6 ${x + 3} 30.2 Q${x} 32.4 ${x - 3} 30.2 Z" fill="#1d1712"/><path d="M${x - 3.4} 29.6 L${x + 3.4} 29.4" stroke="${FOL}" stroke-width="1.4" stroke-linecap="round"/>`,
+    focus: `<path d="M${x - 2.8} 30.4 Q${x} 28.2 ${x + 2.8} 30.4 Q${x} 32.6 ${x - 2.8} 30.4 Z" fill="#1d1712"/><circle cx="${x + 0.6}" cy="29.8" r=".7" fill="#fff"/>`,
+  })[e];
+  const brow = (x, s) => {   // s = 1 levé, -1 pravé (zrcadlo)
+    const o = d => x + d * s;
+    return ({
+      angry: `M${o(-4)} 23.6 L${o(3.4)} 26.2`, calm: `M${o(-3.6)} 25 Q${x} 23 ${o(3.4)} 24.4`,
+      raised: `M${o(-3.6)} 23.4 Q${x} 20.6 ${o(3.4)} 22.6`, flat: `M${o(-3.6)} 24.6 L${o(3.4)} 24.6`,
+      quirk: s > 0 ? `M${o(-3.6)} 25 Q${x} 23 ${o(3.4)} 24.4` : `M${o(-3.6)} 23 Q${x} 20.4 ${o(3.4)} 22.4`,
+    })[br];
+  };
+  const mouth = {
+    grin: `<path d="M25 38.6 Q32 46.5 39 38.6 Z" fill="#5c1f1b" stroke="${FOL}" stroke-width="1.4" stroke-linejoin="round"/><path d="M26.4 39.2 L37.6 39.2 L37 40.8 L27 40.8 Z" fill="#fff"/>`,
+    smile: `<path d="M26.5 39.6 Q32 44.4 37.5 39.6" stroke="${FOL}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+    soft: `<path d="M28 40.6 Q32 42.6 36 40.6" stroke="${FOL}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
+    smirk: `<path d="M27.5 41.4 Q33 42.6 38 39" stroke="${FOL}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`,
+    flat: `<path d="M28.2 41.2 L35.8 41.2" stroke="${FOL}" stroke-width="1.8" stroke-linecap="round"/>`,
+    open: `<ellipse cx="32" cy="41" rx="3.2" ry="3.4" fill="#5c1f1b" stroke="${FOL}" stroke-width="1.3"/>`,
+    tongue: `<path d="M25.5 38.8 Q32 46 38.5 38.8 Z" fill="#5c1f1b" stroke="${FOL}" stroke-width="1.4" stroke-linejoin="round"/><path d="M29.5 41.6 Q32 47 34.5 41.6 Z" fill="#ef6f7a"/>`,
+  }[mo];
+  return eye(25.5, false) + eye(38.5, true)
+    + `<path d="${brow(25.5, 1)} ${brow(38.5, -1)}" stroke="${bc}" stroke-width="2.3" fill="none" stroke-linecap="round"/>` + mouth;
+}
 function botFace(b) {
   const f = b.face || {}, c = b.color;
-  if (f.robot) return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${c}"/><line x1="32" y1="6" x2="32" y2="14" stroke="#2a2a2a" stroke-width="3"/><circle cx="32" cy="6" r="4" fill="#ffd166"/>
-    <rect x="12" y="14" width="40" height="36" rx="9" fill="#cfd6df" stroke="#2a2a2a" stroke-width="2.5"/><rect x="17" y="22" width="30" height="12" rx="6" fill="#1b1f27"/>
-    <circle cx="25" cy="28" r="3.5" fill="#ff4d5e"/><circle cx="39" cy="28" r="3.5" fill="#ff4d5e"/><rect x="22" y="40" width="20" height="4" rx="2" fill="#2a2a2a"/>
-    <rect x="7" y="26" width="5" height="12" rx="2" fill="#9aa3ad"/><rect x="52" y="26" width="5" height="12" rx="2" fill="#9aa3ad"/></svg>`;
-  const sk = f.skin, hc = f.hc;
-  const back = { long: `<path d="M14 30 Q12 58 22 60 L42 60 Q52 58 50 30 Z" fill="${hc}"/>`, bob: `<path d="M15 28 Q13 48 20 50 L44 50 Q51 48 49 28 Z" fill="${hc}"/>` }[f.hair] || '';
-  const top = {
-    short: `<path d="M18 26 Q18 12 32 12 Q46 12 46 26 Q42 19 32 19 Q22 19 18 26 Z" fill="${hc}"/>`,
-    spiky: `<path d="M17 27 L19 15 L24 19 L27 10 L32 17 L37 9 L40 18 L46 13 L47 27 Q40 19 32 20 Q23 19 17 27 Z" fill="${hc}"/>`,
-    long: `<path d="M17 30 Q16 12 32 12 Q48 12 47 30 Q44 20 32 20 Q22 20 17 30 Z" fill="${hc}"/>`,
-    bob: `<path d="M16 30 Q15 12 32 12 Q49 12 48 30 Q40 22 26 21 Q20 23 16 30 Z" fill="${hc}"/>`,
-    bun: `<circle cx="32" cy="9" r="6" fill="${hc}"/><path d="M18 27 Q18 13 32 13 Q46 13 46 27 Q41 19 32 19 Q23 19 18 27 Z" fill="${hc}"/>`,
-    curly: `<g fill="${hc}"><circle cx="20" cy="22" r="6"/><circle cx="26" cy="15" r="7"/><circle cx="35" cy="13" r="7"/><circle cx="43" cy="18" r="6"/><circle cx="46" cy="26" r="5"/><circle cx="18" cy="29" r="4.5"/></g>`,
-    side: `<path d="M17 30 Q16 20 22 18 L22 26 Z M47 30 Q48 20 42 18 L42 26 Z" fill="${hc}"/>`,
-    bald: `<path d="M17 31 Q17 25 20 23 L20 31 Z M47 31 Q47 25 44 23 L44 31 Z" fill="${hc}"/>`,
-    cap: `<path d="M18 26 Q18 11 32 11 Q46 11 46 26 Z" fill="${f.cap}"/><path d="M30 24 L54 24 Q54 28 46 28 L30 28 Z" fill="${f.cap}"/><path d="M18 27 Q19 30 21 31 L21 26 Z" fill="${hc}"/>`,
+  const st = `stroke="${FOL}" stroke-width="1.5" stroke-linejoin="round"`;
+  if (f.robot) return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${c}"/>
+    <path d="M8 64 Q9 51 22 48 L42 48 Q55 51 56 64 Z" fill="#5d6673" ${st}/><rect x="27" y="42" width="10" height="8" fill="#8d97a3" ${st}/>
+    <path d="M32 6 L32 13" stroke="${FOL}" stroke-width="2"/><circle cx="32" cy="6" r="3.4" fill="#ffd166" ${st}/>
+    <rect x="13" y="13" width="38" height="32" rx="8" fill="#cfd6df" ${st}/><rect x="9" y="23" width="5" height="12" rx="2" fill="#9aa3ad" ${st}/><rect x="50" y="23" width="5" height="12" rx="2" fill="#9aa3ad" ${st}/>
+    <rect x="18" y="20" width="28" height="12" rx="6" fill="#1b1f27"/><path d="M21 27 L29 25 M35 25 L43 27" stroke="#ff4d5e" stroke-width="3" stroke-linecap="round"/>
+    <path d="M23 38 L41 38" stroke="${FOL}" stroke-width="2.4" stroke-linecap="round"/><path d="M27 36 L27 40 M32 36 L32 40 M37 36 L37 40" stroke="${FOL}" stroke-width="1.2"/>
+    <circle cx="20" cy="54" r="2" fill="#ffd166"/><circle cx="26" cy="56" r="2" fill="#8ee08a"/></svg>`;
+  const sk = f.skin || '#f0c8a6', skd = shade(sk, -0.14), hc = f.hc || '#3b2a1e', hd = shade(hc, -0.3);
+  const sh = f.shirt || shade(c, -0.45), shd = shade(sh, -0.28);
+  // vlasy vzadu (za hlavou)
+  const back = {
+    long: `<path d="M15 28 Q11 52 19 58 L45 58 Q53 52 49 28 Z" fill="${hc}" ${st}/>`,
+    bob: `<path d="M15 27 Q13 46 19 48 L45 48 Q51 46 49 27 Z" fill="${hc}" ${st}/>`,
+    afro: `<circle cx="32" cy="24" r="19" fill="${hc}" ${st}/>`,
+    pony: `<path d="M44 20 Q56 22 53 38 Q51 46 47 42 Q50 32 44 26 Z" fill="${hc}" ${st}/>`,
   }[f.hair] || '';
+  // oblečení
+  const body = `<path d="M7 64 Q8 51 22 47.5 L42 47.5 Q56 51 57 64 Z" fill="${sh}" ${st}/>`;
+  const clothes = {
+    tee: `<path d="M26 47.5 Q32 53 38 47.5" fill="${sk}" ${st}/>`,
+    hoodie: `<path d="M19 49.5 Q21 44 27 45 L32 52 L37 45 Q43 44 45 49.5 Q40 55 32 55 Q24 55 19 49.5 Z" fill="${shd}" ${st}/><path d="M29 53 L28.5 59 M35 53 L35.5 59" stroke="#f2f2f2" stroke-width="1.4" stroke-linecap="round"/>`,
+    sweater: `<path d="M24.5 47.5 Q32 54.5 39.5 47.5" fill="none" stroke="${shd}" stroke-width="3.4"/><path d="M26 47.5 Q32 52 38 47.5" fill="${sk}"/>`,
+    jersey: `<path d="M26 47.5 Q32 53 38 47.5" fill="${sk}" ${st}/><path d="M14 52 L14 64 M50 52 L50 64" stroke="#fff" stroke-width="3" opacity=".85"/><path d="M26 47.5 Q32 53 38 47.5" fill="none" stroke="#fff" stroke-width="1.6"/>`,
+    jacket: `<path d="M27 47.5 L32 56 L37 47.5 Z" fill="#f4f1ea" ${st}/><path d="M22 47.8 L32 64 L27 64 L19 50 Z M42 47.8 L32 64 L37 64 L45 50 Z" fill="${shd}" ${st}/>`,
+    suit: `<path d="M26.5 47.5 L32 58 L37.5 47.5 Z" fill="#f7f5f0" ${st}/><path d="M30.6 50 L33.4 50 L34.4 59.5 L32 62 L29.6 59.5 Z" fill="${f.tie || '#b33'}" ${st}/><path d="M22.5 47.8 L30 60 L25.5 61 L19.5 50 Z M41.5 47.8 L34 60 L38.5 61 L44.5 50 Z" fill="${shd}" ${st}/>`,
+  }[f.top || 'tee'] || '';
+  const neck = `<path d="M27 38 L27 49 Q32 52 37 49 L37 38 Z" fill="${sk}" ${st}/><path d="M27 42 Q32 47 37 42 L37 39 L27 39 Z" fill="${skd}"/>`;
+  const ears = `<ellipse cx="17.2" cy="31" rx="3" ry="4" fill="${sk}" ${st}/><ellipse cx="46.8" cy="31" rx="3" ry="4" fill="${sk}" ${st}/>`;
+  const head = `<path d="M17.5 29.5 Q17.5 14 32 14 Q46.5 14 46.5 29.5 Q46.5 40.5 40 44.6 Q32 49 24 44.6 Q17.5 40.5 17.5 29.5 Z" fill="${sk}" ${st}/>`;
+  const hair = {
+    short: `<path d="M17.4 28 Q16 11.5 32 11.5 Q48 11.5 46.6 28 Q44 20 38 18.5 Q31 21 24 19 Q19 21 17.4 28 Z" fill="${hc}" ${st}/>`,
+    parted: `<path d="M17.4 28.5 Q15.5 11 32 11 Q48.5 11 46.6 28.5 Q45 21 39 18 Q31 22.5 21 20.5 Q18.6 23 17.4 28.5 Z" fill="${hc}" ${st}/><path d="M36 12 Q34 15 33 19" stroke="${hd}" stroke-width="1.2" fill="none"/>`,
+    spiky: `<path d="M17 28 L18 15 L23 18.5 L25.5 9 L31 15.5 L35.5 8 L39 16 L45.5 11.5 L47 28 Q43 19.5 32 20 Q22 19.5 17 28 Z" fill="${hc}" ${st}/>`,
+    long: `<path d="M17 31 Q15.5 11.5 32 11.5 Q48.5 11.5 47 31 Q44 20.5 36 18.5 Q30 22 22 21 Q18.5 24 17 31 Z" fill="${hc}" ${st}/>`,
+    bob: `<path d="M16.5 31 Q15 11.5 32 11.5 Q49 11.5 47.5 31 Q42 21.5 26 21 Q20 23 16.5 31 Z" fill="${hc}" ${st}/>`,
+    bun: `<circle cx="32" cy="8.5" r="5.5" fill="${hc}" ${st}/><path d="M17.6 27.5 Q17 12.5 32 12.5 Q47 12.5 46.4 27.5 Q42 19 32 19 Q22 19 17.6 27.5 Z" fill="${hc}" ${st}/>`,
+    pony: `<path d="M17.4 28 Q16 11.5 32 11.5 Q48 11.5 46.6 28 Q42 19.5 32 19.5 Q22 19.5 17.4 28 Z" fill="${hc}" ${st}/><circle cx="45" cy="21" r="2.4" fill="#e63946" ${st}/>`,
+    curly: `<g fill="${hc}" ${st}><circle cx="20" cy="22" r="5.6"/><circle cx="25.5" cy="15.5" r="6.4"/><circle cx="33" cy="13" r="6.6"/><circle cx="40.5" cy="16" r="6.2"/><circle cx="45" cy="23" r="5.2"/></g>`,
+    afro: `<path d="M17.6 27 Q20 19 32 19.5 Q44 19 46.4 27 Q46 15 32 14.5 Q18 15 17.6 27 Z" fill="${hd}"/>`,
+    mohawk: `<path d="M27.5 20 L28 5.5 L31 8.5 L33 4 L35 8.5 L36.5 20 Q32 18 27.5 20 Z" fill="${hc}" ${st}/><path d="M19 25 Q20 18 27 17 M45 25 Q44 18 37 17" stroke="${shade(sk, -0.3)}" stroke-width="1.4" fill="none" stroke-dasharray="1.2 1.6"/>`,
+    side: `<path d="M17.4 31 Q16.5 21 22 18.6 L22.4 27 Z M46.6 31 Q47.5 21 42 18.6 L41.6 27 Z" fill="${hc}" ${st}/>`,
+    bald: `<path d="M17.5 32 Q17.4 26 20.4 23.5 L20.4 32 Z M46.5 32 Q46.6 26 43.6 23.5 L43.6 32 Z" fill="${hc}" ${st}/><path d="M24 18 Q28 15.6 32 15.8" stroke="#fff" stroke-width="1.6" opacity=".5" fill="none" stroke-linecap="round"/>`,
+    cap: `<path d="M17.6 28 Q18.4 31 20.6 32 L20.6 23 Z" fill="${hc}" ${st}/><path d="M17.8 23.5 Q17 9.5 32 9.5 Q47 9.5 46.2 23.5 Z" fill="${f.cap}" ${st}/><path d="M30 21 L55 21 Q55 25 46 25 L30 25 Z" fill="${shade(f.cap || '#3a7bd5', -0.2)}" ${st}/>`,
+  }[f.hair] || '';
+  const beard = !f.beard ? '' : f.stubble
+    ? `<path d="M20 37 Q22 47.5 32 48 Q42 47.5 44 37 Q40 44.5 32 44.5 Q24 44.5 20 37 Z" fill="${f.beard}" opacity=".4"/>`
+    : `<path d="M18.6 34 Q19 54 32 55 Q45 54 45.4 34 Q41.5 44.5 32 44 Q22.5 44.5 18.6 34 Z" fill="${f.beard}" ${st}/>`;
+  const glasses = !f.glasses ? '' : f.glasses === 'square'
+    ? `<g fill="rgba(255,255,255,.18)" stroke="${FOL}" stroke-width="1.7"><rect x="20" y="26.2" width="11" height="8" rx="2"/><rect x="33" y="26.2" width="11" height="8" rx="2"/><path d="M31 29.5 L33 29.5" fill="none"/></g>`
+    : `<g fill="rgba(255,255,255,.18)" stroke="${FOL}" stroke-width="1.7"><circle cx="25.5" cy="30" r="5.2"/><circle cx="38.5" cy="30" r="5.2"/><path d="M30.7 29.6 Q32 28.6 33.3 29.6" fill="none"/></g>`;
   const extra = {
-    bow: `<path d="M42 12 L50 7 L50 17 Z M42 12 L34 7 L34 17 Z" fill="#ff5c8a"/><circle cx="42" cy="12" r="2.5" fill="#d63a6a"/>`,
-    headband: `<rect x="17" y="21" width="30" height="4" rx="2" fill="#ff5c5c"/>`,
-    freckles: `<g fill="#c8875a"><circle cx="23" cy="37" r="1"/><circle cx="26" cy="38.5" r="1"/><circle cx="38" cy="38.5" r="1"/><circle cx="41" cy="37" r="1"/></g>`,
-    mortar: `<path d="M14 13 L32 6 L50 13 L32 20 Z" fill="#222"/><rect x="24" y="14" width="16" height="6" fill="#222"/><path d="M48 13 L48 22" stroke="#ffd166" stroke-width="1.5"/><circle cx="48" cy="23" r="1.8" fill="#ffd166"/>`,
+    bow: `<path d="M42 12 L50 7 L50 17 Z M42 12 L34 7 L34 17 Z" fill="#ff5c8a" ${st}/><circle cx="42" cy="12" r="2.4" fill="#d63a6a" ${st}/>`,
+    headband: `<path d="M17.6 22 Q32 16 46.4 22 L46.6 25.6 Q32 19.6 17.4 25.6 Z" fill="#ff5c5c" ${st}/>`,
+    bandana: `<path d="M17.4 23 Q32 15.5 46.6 23 L46.6 26.5 Q32 20 17.4 26.5 Z" fill="#e63946" ${st}/><path d="M46 24 L53 21 L51.5 27 Z" fill="#e63946" ${st}/>`,
+    freckles: `<g fill="${shade(sk, -0.35)}"><circle cx="22.5" cy="35.2" r=".9"/><circle cx="25" cy="36.4" r=".9"/><circle cx="39" cy="36.4" r=".9"/><circle cx="41.5" cy="35.2" r=".9"/></g>`,
+    earring: `<circle cx="16.4" cy="36" r="1.6" fill="none" stroke="#f2c14e" stroke-width="1.4"/>`,
+    mustache: `<path d="M25 37.4 Q28.5 35 32 37 Q35.5 35 39 37.4 Q35.5 39.2 32 38.2 Q28.5 39.2 25 37.4 Z" fill="${f.beard || hc}" ${st}/>`,
+    headphones: `<path d="M16 30 Q15 9 32 9 Q49 9 48 30" fill="none" stroke="#2b2b2b" stroke-width="3"/><rect x="12.5" y="26" width="6" height="11" rx="3" fill="#2b2b2b"/><rect x="45.5" y="26" width="6" height="11" rx="3" fill="#2b2b2b"/>`,
+    crown: `<path d="M23 13 L25 4.5 L29 10 L32 3 L35 10 L39 4.5 L41 13 Z" fill="#ffc83d" ${st}/>`,
+    mortar: `<path d="M14 12.5 L32 5.5 L50 12.5 L32 19.5 Z" fill="#222" ${st}/><rect x="24" y="14" width="16" height="5.5" fill="#222"/><path d="M48 12.5 L48 22" stroke="#ffd166" stroke-width="1.5"/><circle cx="48" cy="23" r="1.8" fill="#ffd166"/>`,
   }[f.extra] || '';
-  const beard = f.beard ? (f.stubble ? `<path d="M20 38 Q22 52 32 53 Q42 52 44 38 Q40 46 32 46 Q24 46 20 38 Z" fill="${f.beard}" opacity=".45"/>`
-    : `<path d="M19 36 Q20 55 32 56 Q44 55 45 36 Q41 46 32 46 Q23 46 19 36 Z" fill="${f.beard}"/>`) : '';
-  const glasses = f.glasses ? `<g fill="none" stroke="#222" stroke-width="1.8"><circle cx="25.5" cy="32" r="5"/><circle cx="38.5" cy="32" r="5"/><path d="M30.5 32 L33.5 32"/></g>` : '';
-  return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${c}"/>${back}<rect x="27" y="46" width="10" height="8" fill="${sk}"/>
-    <path d="M10 64 Q12 52 32 52 Q52 52 54 64 Z" fill="rgba(0,0,0,.25)"/><ellipse cx="32" cy="33" rx="15" ry="17" fill="${sk}"/>
-    <ellipse cx="17" cy="34" rx="2.5" ry="3.5" fill="${sk}"/><ellipse cx="47" cy="34" rx="2.5" ry="3.5" fill="${sk}"/>
-    ${top}<circle cx="25.5" cy="32" r="2" fill="#222"/><circle cx="38.5" cy="32" r="2" fill="#222"/>
-    <path d="M23 27 Q25.5 25.5 28 27 M36 27 Q38.5 25.5 41 27" stroke="#3a2a20" stroke-width="1.3" fill="none"/>
-    <circle cx="22" cy="39" r="2.6" fill="#ff8a8a" opacity=".35"/><circle cx="42" cy="39" r="2.6" fill="#ff8a8a" opacity=".35"/>
-    ${beard}<path d="M27 42 Q32 46 37 42" stroke="#7a3b2e" stroke-width="2" fill="none" stroke-linecap="round"/>${glasses}${extra}</svg>`;
+  const nose = `<path d="M31.4 32.6 Q30 36 32.2 36.4" stroke="${shade(sk, -0.32)}" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+  const blush = `<circle cx="21.6" cy="37" r="2.6" fill="#ff7a7a" opacity=".28"/><circle cx="42.4" cy="37" r="2.6" fill="#ff7a7a" opacity=".28"/>`;
+  return `<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="${c}"/>${back}${body}${clothes}${neck}${ears}${head}${blush}${beard}${nose}${faceParts(b.style, hc)}${hair}${glasses}${extra}</svg>`;
 }
 const botAvatar = b => `<span class="bot-av" style="--c:${b.color}">${botFace(b)}</span>`;
-const STYLE_NAME = { aggressive: 'Útočný', defensive: 'Obranný', positional: 'Poziční', tactical: 'Taktik', chaotic: 'Chaotický', balanced: 'Univerzální' };
+const STYLE_NAME = { aggressive: 'Útočný', defensive: 'Obranný', positional: 'Poziční', tactical: 'Taktik', chaotic: 'Chaotický', balanced: 'Univerzální',
+  gambit: 'Gambity', trader: 'Výměny', kinghunter: 'Lov na krále', pawns: 'Pěšci napřed', queen: 'Dáma všude' };
+const TIER_ORDER = ['Začátečník', 'Pokročilý začátečník', 'Středně pokročilý', 'Pokročilý', 'Expert', 'Mistr', 'Velmistr', 'Engine', 'Povahy'];
+const eloNum = b => parseInt(String(b.elo).replace(/\D/g, ''), 10) || 0;
 const CROWN = '<svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#ffc83d" stroke="#8a6200" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 // bilance proti botům (v tomto zařízení): { [index]: { w, l, d, stars } }
 const BOTREC = JSON.parse(localStorage.getItem('sachy.bots') || '{}');
@@ -3224,14 +3301,20 @@ function renderBots() {
     <div class="bh-tier">${esc(b.tier)} · <span class="bh-style">${STYLE_NAME[b.style] || ''}</span></div><div class="bh-about">${esc(b.about)}</div>
     <div class="bh-rec">${games ? `<b>${r.w}</b> výher · <b>${r.l}</b> proher · <b>${r.d}</b> remíz` : 'Zatím jste spolu nehráli'}
       <span title="★ výhra · ★★ výhra bez nápovědy · ★★★ navíc bez vracení tahů">${starsHtml(r.stars)}</span></div></div>`;
+  // seznam řádků podle skupin, ve skupině podle síly (pořadí v poli je jen číslo bota, nemění se)
+  const order = list.map((x, i) => i).sort((a, c) => TIER_ORDER.indexOf(list[a].tier) - TIER_ORDER.indexOf(list[c].tier) || eloNum(list[a]) - eloNum(list[c]));
   let html = '', tier = '';
-  list.forEach((x, i) => {
-    if (x.tier !== tier) { tier = x.tier; html += `<div class="bot-tier">${esc(tier)}</div>`; }
-    const xr = botRec(i);
-    html += `<button type="button" class="bot-card ${i === sel ? 'on' : ''} ${xr.w ? 'beaten' : ''}" data-bot="${i}" title="${esc(x.name)} ${x.elo}">
-      ${xr.w ? `<span class="bc-crown">${CROWN}</span>` : ''}${botAvatar(x)}<small>${esc(x.name)}</small><i>${x.elo.replace('~', '')}</i>${xr.stars ? starsHtml(xr.stars) : ''}</button>`;
-  });
+  for (const i of order) {
+    const x = list[i], xr = botRec(i);
+    if (x.tier !== tier) { tier = x.tier; html += `<div class="bot-tier">${esc(tier === 'Povahy' ? 'Povahy · hrají po svém' : tier)}</div>`; }
+    html += `<button type="button" class="bot-row ${i === sel ? 'on' : ''}" data-bot="${i}">
+      ${botAvatar(x)}<span class="br-txt"><b>${esc(x.name)}</b><small>${STYLE_NAME[x.style] || ''}</small></span>
+      <span class="br-end">${xr.stars ? starsHtml(xr.stars) : ''}${xr.w ? `<span class="bc-crown" title="Poražen">${CROWN}</span>` : ''}<i>${eloNum(x)}</i></span></button>`;
+  }
+  const keep = $('botList').scrollTop;
   $('botList').innerHTML = html;
+  $('botList').scrollTop = keep;
+  if (!SETUP.botScrolled) { SETUP.botScrolled = true; $('botList').querySelector('.bot-row.on')?.scrollIntoView({ block: 'center' }); }
 }
 // Synchronizace přes účet: po přihlášení sloučí místní a uloženou bilanci (u každého čísla vyšší hodnota)
 let botSyncUser = null;

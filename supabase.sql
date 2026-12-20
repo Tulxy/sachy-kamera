@@ -6,7 +6,7 @@ create table if not exists public.games (
   user_id       uuid not null default auth.uid() references auth.users (id) on delete cascade,
   created_at    timestamptz not null default now(),
   opponent      text not null check (opponent in ('builtin', 'stockfish', 'human')),
-  level         smallint check (level between 0 and 20),
+  level         smallint check (level between 0 and 63),
   color         text check (color in ('w', 'b')),
   result        text not null check (result in ('1-0', '0-1', '1/2-1/2')),
   player_result text check (player_result in ('win', 'loss', 'draw')),
@@ -1642,3 +1642,7 @@ begin
 end $$;
 revoke all on function public.admin_rate_game(uuid, int) from public, anon;
 grant execute on function public.admin_rate_game(uuid, int) to authenticated;
+
+-- Víc botů (číslo bota v games.level až 63)
+alter table public.games drop constraint if exists games_level_check;
+alter table public.games add constraint games_level_check check (level between 0 and 63);
