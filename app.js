@@ -316,7 +316,15 @@ function drawArrow() {
 // ---------------------------------------------------------------- vlastní šipky a kroužky (pravé tlačítko myši)
 // Táhnout pravým tlačítkem z pole na pole = šipka, klik pravým na pole = kroužek. Znovu to samé = smazat.
 // Barva: bez klávesy červená, Shift zelená, Alt modrá, Ctrl/Cmd žlutá. Levý klik nebo nový tah kresbu smaže.
-const DRAW = { arrows: [], marks: [], fen: null, from: null };
+const DRAW = { arrows: [], marks: [], fen: null, from: null, pen: false };
+// tužka: na dotykové obrazovce (nebo levým tlačítkem) se místo tahů kreslí – táhnout = šipka, klepnout = kroužek
+function setPen(on) {
+  DRAW.pen = on;
+  document.querySelectorAll('.pen-btn').forEach(b => b.classList.toggle('on', on));
+  boardEl.classList.toggle('pen', on);
+  if (on) { G.selected = null; render(); }
+}
+document.querySelectorAll('.pen-btn').forEach(b => b.onclick = () => setPen(!DRAW.pen));
 const drawColor = e => e.shiftKey ? 'rgba(129,182,76,.85)' : e.altKey ? 'rgba(72,144,226,.85)' : (e.ctrlKey || e.metaKey) ? 'rgba(240,192,58,.9)' : 'rgba(229,72,77,.82)';
 function drawToggle(from, to, color) {
   if (from === to) {
@@ -384,8 +392,8 @@ function setPremove(from, to) {
 boardEl.addEventListener('contextmenu', e => e.preventDefault());   // pravé tlačítko kreslí šipky
 boardEl.addEventListener('pointerdown', e => {
   if (G.phase === 'edit') { if (e.button === 0) edClick(e); return; }
-  if (e.button === 2) {
-    if (G.premove || (G.selected && canPremove())) { G.premove = null; G.selected = null; render(); return; }   // zrušení předtahu jako dřív
+  if (e.button === 2 || (DRAW.pen && e.button === 0)) {
+    if (e.button === 2 && (G.premove || (G.selected && canPremove()))) { G.premove = null; G.selected = null; render(); return; }   // zrušení předtahu jako dřív
     const s0 = e.target.closest('.sq');
     if (s0) { DRAW.from = s0.dataset.sq; try { boardEl.setPointerCapture(e.pointerId); } catch { /* bez capture */ } }
     return;
@@ -427,9 +435,9 @@ boardEl.addEventListener('pointermove', e => {
   moveGhost(e);
 });
 boardEl.addEventListener('pointerup', e => {
-  if (e.button === 2 && DRAW.from) {
+  if (DRAW.from) {
     const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
-    if (t && boardEl.contains(t)) drawToggle(DRAW.from, t.dataset.sq, drawColor(e));
+    if (t && boardEl.contains(t)) drawToggle(DRAW.from, t.dataset.sq, e.button === 2 ? drawColor(e) : 'rgba(229,72,77,.82)');
     DRAW.from = null;
     return;
   }
@@ -444,6 +452,7 @@ boardEl.addEventListener('pointerup', e => {
   if (!d.moved && d.wasSelected) { G.selected = null; render(); }
 });
 boardEl.addEventListener('pointercancel', () => {
+  DRAW.from = null;
   if (!drag) return;
   drag.ghost.remove(); drag.pe.classList.remove('ghost-src'); drag = null;
 });

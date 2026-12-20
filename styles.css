@@ -1193,3 +1193,8 @@ a, .card-head a { color: var(--accent); }
 .rec-end .ed-btns { margin-top: 8px; }
 #recRatedBox { margin-top: 12px; }
 #recOppRating { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); color: inherit; border: 1px solid var(--line); font: inherit; }
+
+/* tužka: kreslení šipek prstem */
+.ibtn.pen-btn.on { background: #4a3a20; color: #f5c518; }
+.ibtn.pen-btn.on span { color: #f5c518; }
+#board.pen { cursor: crosshair; }
