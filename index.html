@@ -133,29 +133,21 @@
         </div>
         <p class="muted small tab-hint" id="tabHint"></p>
         <div id="gameOpts">
+        <div class="wiz-head"><button class="icon-btn" id="wizBack" type="button" title="Zpět"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><div class="wiz-title"><small id="wizCount"></small><b id="wizTitle"></b></div><div class="wiz-dots" id="wizDots"></div></div>
+        <section class="wiz-step" data-step="bot" hidden>
         <div id="botBox" hidden>
           <div class="bot-hero" id="botHero"></div>
           <div id="botList" class="bot-list"></div>
         </div>
+        </section>
+        <section class="wiz-step" data-step="level" hidden>
         <div class="level" id="levelBox">
           <div class="level-head"><span id="levelName">Lehký</span><span class="muted" id="levelElo"></span></div>
           <input type="range" id="level" min="0" max="3" step="1">
         </div>
-
-        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>S trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
-        <div id="openRow">
-          <h3>Zahájení</h3>
-          <select id="optOpening" class="open-sel"></select>
-          <p class="muted small open-hint" id="openHint"></p>
-        </div>
-        <h3 id="colorLabel">Hraju za</h3>
-        <div class="seg colors" id="colorSeg">
-          <button data-color="w" title="Bílé"><span class="ck w"></span></button>
-          <button data-color="random" title="Náhodně">?</button>
-          <button data-color="b" title="Černé"><span class="ck b"></span></button>
-        </div>
+        </section>
+        <section class="wiz-step" data-step="opp" hidden>
         <div id="recBox" hidden>
-          <h3>Soupeř</h3>
           <input id="recOpp" list="recFriends" maxlength="40" placeholder="Anonym" autocomplete="off" spellcheck="false">
           <datalist id="recFriends"></datalist>
           <p class="muted small rec-hint">Vyber kamaráda z aplikace, nebo napiš jakékoli jméno. Když nic nevyplníš, uloží se jako Anonym.</p>
@@ -164,27 +156,10 @@
             <input id="recOppRating" type="number" min="100" max="3500" step="1" inputmode="numeric" placeholder="Rating soupeře, např. 1200">
           </div>
         </div>
-
-        <h3>Čas</h3>
-        <div class="chips" id="timeChips"></div>
-
-        <h3>Režim</h3>
-        <div class="seg" id="modeSeg">
-          <button data-mode="physical">Skutečná šachovnice</button>
-          <button data-mode="screen">Jen obrazovka</button>
-        </div>
-        <p class="muted small" id="modeHint"></p>
-
-        <label class="toggle card-toggle"><input type="checkbox" id="optLive"><span></span><div><b>Analýza během hry</b><small>Po každém tahu ukáže, jak dobrý byl (★ !! ?!), kdo je ve výhodě a nejlepší pokračování. V online partiích je vypnutá.</small></div></label>
-
-
-        <label class="toggle card-toggle" id="thinkRow"><input type="checkbox" id="optThink"><span></span><div><b>Počítač přemýšlí jako člověk</b><small>Netáhne okamžitě: na tah si vezme čas podle tempa, fáze partie a složitosti pozice. Jeho hodiny přitom běží.</small></div></label>
-
-        <button class="btn green big" id="play">Hrát</button>
-        </div>
-
+        </section>
+        <section class="wiz-step" data-step="online" hidden>
         <div id="onlineBox" hidden>
-          <h3>Máš kód od kamaráda?</h3>
+          <p class="muted small">Pozvánku vytvoříš v dalších krocích. Máš kód od kamaráda? Zadej ho tady.</p>
           <div class="row join">
             <input id="joinCode" placeholder="Např. 4F2A9C" maxlength="6" autocomplete="off" spellcheck="false">
             <button class="btn green" id="joinBtn">Připojit se</button>
@@ -192,6 +167,43 @@
           <div id="onlineMsg" class="small"></div>
           <label class="field rated-row"><input type="checkbox" id="ratedChk"> Hodnocená partie <span class="muted small">(výhra přidá rating, prohra ubere)</span></label>
           <button class="btn" id="setupChallenge" type="button">Vyzvat přítele z aplikace</button>
+        </div>
+        </section>
+        <section class="wiz-step" data-step="color" hidden>
+        <h3 id="colorLabel" hidden>Hraju za</h3>
+        <div class="seg colors" id="colorSeg">
+          <button data-color="w" title="Bílé"><span class="ck w"></span></button>
+          <button data-color="random" title="Náhodně">?</button>
+          <button data-color="b" title="Černé"><span class="ck b"></span></button>
+        </div>
+        </section>
+        <section class="wiz-step" data-step="opening" hidden>
+        <div id="openRow">
+          <select id="optOpening" class="open-sel"></select>
+          <p class="muted small open-hint" id="openHint"></p>
+        </div>
+        </section>
+        <section class="wiz-step" data-step="time" hidden>
+        <div class="chips" id="timeChips"></div>
+        </section>
+        <section class="wiz-step" data-step="mode" hidden>
+        <div class="seg" id="modeSeg">
+          <button data-mode="physical">Skutečná šachovnice</button>
+          <button data-mode="screen">Jen obrazovka</button>
+        </div>
+        <p class="muted small" id="modeHint"></p>
+        </section>
+        <section class="wiz-step" data-step="extras" hidden>
+        <label class="toggle card-toggle" id="coachRow"><input type="checkbox" id="optCoach"><span></span><div><b>S trenérem</b><small>Trenér komentuje každý tvůj tah, upozorní na chyby, poradí lepší tah a nechá tě ho vzít zpět.</small></div></label>
+        <label class="toggle card-toggle"><input type="checkbox" id="optLive"><span></span><div><b>Analýza během hry</b><small>Po každém tahu ukáže, jak dobrý byl (★ !! ?!), kdo je ve výhodě a nejlepší pokračování. V online partiích je vypnutá.</small></div></label>
+        <label class="toggle card-toggle" id="thinkRow"><input type="checkbox" id="optThink"><span></span><div><b>Počítač přemýšlí jako člověk</b><small>Netáhne okamžitě: na tah si vezme čas podle tempa, fáze partie a složitosti pozice. Jeho hodiny přitom běží.</small></div></label>
+        </section>
+        <section class="wiz-step" data-step="summary" hidden>
+        <div class="wiz-sum" id="wizSum"></div>
+        </section>
+        <div class="wiz-nav"><button class="btn green big" id="wizNext" type="button">Další</button>
+        <button class="btn green big" id="play">Hrát</button>
+        </div>
         </div>
 
         <div id="invite" hidden>

@@ -993,6 +993,7 @@ const TAB_HINT = {
 };
 function setSetupTab(t) {
   SETUP.tab = t === 'free' || t === 'tri' ? t : null;
+  WIZ.tab = null;   // nový režim = průvodce od prvního kroku
   if (t === 'bot') { if (cfg.engine !== 'bot' && cfg.engine !== 'builtin') cfg.engine = 'bot'; }
   else if (t === 'stockfish') cfg.engine = 'stockfish';
   else if (t === 'online') cfg.engine = t;
@@ -1003,7 +1004,7 @@ function updateSetup() {
   const tab = setupTab();
   document.querySelectorAll('#engineSeg button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('tabHint').textContent = TAB_HINT[tab];
-  $('gameOpts').hidden = tab === 'free' || tab === 'tri';
+  $('gameOpts').hidden = tab === 'free' || tab === 'tri' || !$('invite').hidden;
   $('freeBox').hidden = tab !== 'free';
   $('recBox').hidden = tab !== 'record';
   $('recRatedBox').hidden = $('navAdmin').hidden;
@@ -1050,11 +1051,70 @@ function updateSetup() {
       + (cfg.engine === 'stockfish' || (cfg.engine === 'bot' && ENGINES.bot.levels[cfg.levels.bot]?.use === 'stockfish') ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '')
     : 'Hra myší přímo na obrazovce, bez kamery.'
       + (cfg.engine === 'stockfish' || (cfg.engine === 'bot' && ENGINES.bot.levels[cfg.levels.bot]?.use === 'stockfish') ? ' Stockfish se při prvním použití stáhne (~1 MB), pak funguje i offline.' : '');
+  wizRender(tab);
   save();
   previewSetup();
 }
 
+// ---------------------------------------------------------------- průvodce nastavením: jeden krok po druhém, na konci shrnutí
+const WIZ = { tab: null, i: 0, ret: false };
+const WIZ_STEPS = {
+  bot: ['bot', 'color', 'opening', 'time', 'mode', 'extras', 'summary'],
+  stockfish: ['level', 'color', 'opening', 'time', 'mode', 'extras', 'summary'],
+  online: ['online', 'time', 'color', 'mode', 'summary'],
+  human: ['color', 'time', 'mode', 'extras', 'summary'],
+  record: ['opp', 'color', 'time', 'mode', 'extras', 'summary'],
+};
+const WIZ_TITLE = { bot: 'Vyber bota', level: 'Síla Stockfishe', opp: 'Soupeř', online: 'Online soupeř', opening: 'Zahájení', time: 'Čas', mode: 'Kde hraješ', extras: 'Další možnosti', summary: 'Shrnutí' };
+const wizSteps = () => WIZ_STEPS[WIZ.tab] || [];
+const wizTitle = k => k === 'color' ? $('colorLabel').textContent : WIZ_TITLE[k];
+function wizValue(k) {
+  const tm = TIMES.find(t => t[0] === cfg.time);
+  switch (k) {
+    case 'bot': { const b = ENGINES.bot.levels[cfg.levels.bot] || ENGINES.bot.levels[0]; return `${b.name} · ${eloNum(b)}`; }
+    case 'level': { const L = ENGINES.stockfish.levels[cfg.levels.stockfish]; return L ? `${L.name}${L.elo ? ' · Elo ' + L.elo : ''}` : ''; }
+    case 'opp': return ($('recOpp').value.trim() || 'Anonym') + (!$('navAdmin').hidden && $('recRated').checked ? ` · hodnocená${$('recOppRating').value ? ' (' + $('recOppRating').value + ')' : ''}` : '');
+    case 'online': return cfg.rated !== false ? 'Hodnocená partie' : 'Přátelská partie';
+    case 'color': return { w: 'Bílé', b: 'Černé', random: 'Náhodně' }[cfg.color] || '';
+    case 'opening': return OPENINGS.find(o => o.id === cfg.opening)?.name || 'Bez zahájení';
+    case 'time': return tm ? (tm[0] === 'none' ? 'Bez času' : `${tm[1]} · ${tm[2]}`) : '';
+    case 'mode': return cfg.mode === 'physical' ? 'Skutečná šachovnice' : 'Jen obrazovka';
+    case 'extras': {
+      const on = [];
+      if (!$('coachRow').hidden && cfg.coach) on.push('trenér');
+      if (!$('optLive').closest('label').hidden && cfg.live !== false) on.push('analýza');
+      if (!$('thinkRow').hidden && cfg.botThink !== false) on.push('přemýšlí jako člověk');
+      return on.length ? on.join(', ').replace(/^./, c => c.toUpperCase()) : 'Nic navíc';
+    }
+  }
+  return '';
+}
+function wizRender(tab) {
+  if (WIZ.tab !== tab) { WIZ.tab = tab; WIZ.i = 0; WIZ.ret = false; }
+  const steps = wizSteps();
+  if (!steps.length) return;
+  WIZ.i = Math.min(Math.max(0, WIZ.i), steps.length - 1);
+  const k = steps[WIZ.i], last = k === 'summary';
+  document.querySelectorAll('#gameOpts .wiz-step').forEach(el => { el.hidden = el.dataset.step !== k; });
+  $('wizBack').hidden = WIZ.i === 0;
+  $('wizCount').textContent = `Krok ${WIZ.i + 1} z ${steps.length}`;
+  $('wizTitle').textContent = wizTitle(k);
+  $('wizDots').innerHTML = steps.map((_, j) => `<i class="${j < WIZ.i ? 'done' : j === WIZ.i ? 'on' : ''}"></i>`).join('');
+  $('wizNext').hidden = last;
+  $('wizNext').textContent = WIZ.ret ? 'Zpět na shrnutí' : 'Další';
+  $('play').hidden = !last || !$('invite').hidden;
+  if (last) $('wizSum').innerHTML = steps.slice(0, -1).map((s2, j) => `<button type="button" class="sum-row" data-go="${j}"><span>${esc(wizTitle(s2))}</span><b>${esc(wizValue(s2))}</b>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`).join('');
+}
+function wizGo(i, ret = false) { WIZ.i = i; WIZ.ret = ret; wizRender(WIZ.tab); $('gameOpts').scrollIntoView?.({ block: 'nearest' }); }
+// po výběru v jednoduchém kroku (barva, čas, režim, zahájení) rovnou další krok
+function wizAuto() { const steps = wizSteps(); wizGo(WIZ.ret ? steps.length - 1 : WIZ.i + 1, false); }
+
 function buildSetup() {
+  $('wizBack').onclick = () => wizGo(WIZ.i - 1);
+  $('wizNext').onclick = () => wizGo(WIZ.ret ? wizSteps().length - 1 : WIZ.i + 1);
+  $('wizSum').onclick = e => { const r = e.target.closest('[data-go]'); if (r) wizGo(+r.dataset.go, true); };
+  for (const id of ['colorSeg', 'timeChips', 'modeSeg']) $(id).addEventListener('click', e => { if (e.target.closest('button')) setTimeout(wizAuto, 120); });
   document.querySelectorAll('#engineSeg button').forEach(b => b.onclick = () => setSetupTab(b.dataset.tab));
   document.querySelectorAll('#colorSeg button').forEach(b => b.onclick = () => { cfg.color = b.dataset.color; updateSetup(); });
   document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { cfg.mode = b.dataset.mode; updateSetup(); });
@@ -1072,6 +1132,7 @@ function buildSetup() {
     const o = OPENINGS.find(x => x.id === cfg.opening);
     if (o && cfg.color !== 'random') cfg.color = o.side;   // zahájení za bílé hraješ bílými
     updateSetup();
+    setTimeout(wizAuto, 120);
   };
   $('optThink').onchange = e => { cfg.botThink = e.target.checked; save(); };
   $('timeChips').innerHTML = TIMES.map(([id, label, sub]) => `<button data-time="${id}">${label}<small>${sub}</small></button>`).join('');
@@ -2150,13 +2211,14 @@ function showInvite(g, friendName) {
   $('inviteWait').textContent = friendName ? `Čekám, až ${friendName} přijme výzvu…` : 'Čekám na soupeře…';
   $('inviteCode').textContent = g.code;
   $('inviteLink').value = inviteUrl(g.code);
-  $('invite').hidden = false; $('play').hidden = true; $('onlineBox').hidden = true;
+  $('invite').hidden = false; $('play').hidden = true; $('onlineBox').hidden = true; $('gameOpts').hidden = true;
   $('shareLink').hidden = !navigator.share;
   watchGame(g.id);
 }
 function hideInvite() {
   $('invite').hidden = true; $('play').hidden = false;
   $('onlineBox').hidden = cfg.engine !== 'online';
+  updateSetup();
 }
 
 async function onlineJoin(code) {
@@ -2812,6 +2874,7 @@ function homeStart(kind) {
   } else if (kind === 'human') { cfg.engine = 'human'; cfg.record = false; }
   else if (kind === 'board') cfg.mode = 'physical';
   SETUP.tab = kind === 'pgn' ? 'free' : null;
+  WIZ.tab = null;
   updateSetup();
   go('#/hrat');
   showTab(kind === 'board' && !vision.hasStream() ? 'camera' : 'game');
