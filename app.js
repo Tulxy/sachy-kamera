@@ -294,7 +294,8 @@ function animateLast() {
 
 function drawArrow() {
   const svg = $('arrows');
-  const list = G.pending ? [{ from: G.pending.from, to: G.pending.to, color: 'rgba(255,170,0,.85)' }] : G.arrows;
+  if (DRAW.fen !== G.chess.fen()) { DRAW.arrows = []; DRAW.marks = []; DRAW.fen = G.chess.fen(); }   // nová pozice = čistá deska
+  const list = [...(G.pending ? [{ from: G.pending.from, to: G.pending.to, color: 'rgba(255,170,0,.85)' }] : G.arrows), ...DRAW.arrows];
   const c = sq => {
     const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1;
     const col = G.orient === 'w' ? f : 7 - f, row = G.orient === 'w' ? 7 - r : r;
@@ -309,8 +310,28 @@ function drawArrow() {
     const r = [tx - head * Math.cos(a + 0.55), ty - head * Math.sin(a + 0.55)];
     return `<line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="18" stroke-linecap="round"/>
     <polygon points="${tx},${ty} ${l} ${r}" fill="${color}"/>`;
-  }).join('');
+  }).join('') + DRAW.marks.map(({ sq, color }) => { const [x, y] = c(sq); return `<circle cx="${x}" cy="${y}" r="44" fill="none" stroke="${color}" stroke-width="7"/>`; }).join('');
 }
+
+// ---------------------------------------------------------------- vlastní šipky a kroužky (pravé tlačítko myši)
+// Táhnout pravým tlačítkem z pole na pole = šipka, klik pravým na pole = kroužek. Znovu to samé = smazat.
+// Barva: bez klávesy červená, Shift zelená, Alt modrá, Ctrl/Cmd žlutá. Levý klik nebo nový tah kresbu smaže.
+const DRAW = { arrows: [], marks: [], fen: null, from: null };
+const drawColor = e => e.shiftKey ? 'rgba(129,182,76,.85)' : e.altKey ? 'rgba(72,144,226,.85)' : (e.ctrlKey || e.metaKey) ? 'rgba(240,192,58,.9)' : 'rgba(229,72,77,.82)';
+function drawToggle(from, to, color) {
+  if (from === to) {
+    const i = DRAW.marks.findIndex(m => m.sq === from);
+    if (i >= 0 && DRAW.marks[i].color === color) DRAW.marks.splice(i, 1);
+    else { if (i >= 0) DRAW.marks.splice(i, 1); DRAW.marks.push({ sq: from, color }); }
+  } else {
+    const i = DRAW.arrows.findIndex(a => a.from === from && a.to === to);
+    if (i >= 0 && DRAW.arrows[i].color === color) DRAW.arrows.splice(i, 1);
+    else { if (i >= 0) DRAW.arrows.splice(i, 1); DRAW.arrows.push({ from, to, color }); }
+  }
+  DRAW.fen = G.chess.fen();
+  drawArrow();
+}
+function drawClear() { if (DRAW.arrows.length || DRAW.marks.length) { DRAW.arrows = []; DRAW.marks = []; drawArrow(); } }
 
 function capturedHTML(c) {
   const cnt = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
@@ -360,9 +381,16 @@ function setPremove(from, to) {
   G.selected = null;
   render();
 }
-boardEl.addEventListener('contextmenu', e => { if (G.premove || (G.selected && canPremove())) { e.preventDefault(); G.premove = null; G.selected = null; render(); } });
+boardEl.addEventListener('contextmenu', e => e.preventDefault());   // pravé tlačítko kreslí šipky
 boardEl.addEventListener('pointerdown', e => {
   if (G.phase === 'edit') { if (e.button === 0) edClick(e); return; }
+  if (e.button === 2) {
+    if (G.premove || (G.selected && canPremove())) { G.premove = null; G.selected = null; render(); return; }   // zrušení předtahu jako dřív
+    const s0 = e.target.closest('.sq');
+    if (s0) { DRAW.from = s0.dataset.sq; try { boardEl.setPointerCapture(e.pointerId); } catch { /* bez capture */ } }
+    return;
+  }
+  if (e.button === 0) drawClear();
   const pre = canPremove();
   if (e.button !== 0 || (G.phase !== 'player' && !pre)) return;
   const sqEl = e.target.closest('.sq');
@@ -399,6 +427,12 @@ boardEl.addEventListener('pointermove', e => {
   moveGhost(e);
 });
 boardEl.addEventListener('pointerup', e => {
+  if (e.button === 2 && DRAW.from) {
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+    if (t && boardEl.contains(t)) drawToggle(DRAW.from, t.dataset.sq, drawColor(e));
+    DRAW.from = null;
+    return;
+  }
   if (!drag) return;
   const d = drag;
   drag = null;
