@@ -1181,3 +1181,13 @@ a, .card-head a { color: var(--accent); }
 /* výběr zahájení v nastavení partie */
 .open-sel { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--panel2); color: inherit; border: 1px solid var(--line); font: inherit; }
 .open-hint { margin: 8px 2px 0; }
+
+/* zápis partie */
+#recOpp { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--panel2); color: inherit; border: 1px solid var(--line); font: inherit; }
+.rec-hint { margin: 8px 2px 0; }
+.san-row { margin-top: 10px; }
+.san-row #sanIn { flex: 1; min-width: 0; }
+.san-row #sanMsg { margin-top: 4px; min-height: 0; }
+.warn-text { color: #f3b26a; }
+.rec-end { margin-top: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.rec-end .ed-btns { margin-top: 8px; }

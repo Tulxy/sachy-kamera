@@ -125,6 +125,7 @@
           <button data-tab="stockfish">Stockfish</button>
           <button data-tab="online">Online</button>
           <button data-tab="human">Dva hráči</button>
+          <button data-tab="record">Zápis partie</button>
           <button data-tab="free">Volná deska</button>
           <button data-tab="tri">Pro 3</button>
         </div>
@@ -150,6 +151,12 @@
           <button data-color="w" title="Bílé"><span class="ck w"></span></button>
           <button data-color="random" title="Náhodně">?</button>
           <button data-color="b" title="Černé"><span class="ck b"></span></button>
+        </div>
+        <div id="recBox" hidden>
+          <h3>Soupeř</h3>
+          <input id="recOpp" list="recFriends" maxlength="40" placeholder="Anonym" autocomplete="off" spellcheck="false">
+          <datalist id="recFriends"></datalist>
+          <p class="muted small rec-hint">Vyber kamaráda z aplikace, nebo napiš jakékoli jméno. Když nic nevyplníš, uloží se jako Anonym.</p>
         </div>
 
         <h3>Čas</h3>
@@ -233,7 +240,20 @@
         </div>
         <label class="toggle" id="liveRow" hidden><input type="checkbox" id="optLive2"><span></span>Analýza během hry</label>
         <div id="miniCam" class="minicam"></div>
+        <div class="san-row" id="sanRow" hidden>
+          <div class="row join"><input id="sanIn" autocomplete="off" spellcheck="false" placeholder="Zapiš tah, např. e4, Jf3, O-O"><button class="btn" id="sanGo" type="button">Zapsat</button></div>
+          <div id="sanMsg" class="small"></div>
+        </div>
         <div class="moves" id="moves"></div>
+        <div class="rec-end" id="recEnd" hidden>
+          <div class="muted small">Jak partie skončila?</div>
+          <div class="ed-btns">
+            <button class="btn subtle" type="button" data-res="Bílý vyhrál">Bílý vyhrál</button>
+            <button class="btn subtle" type="button" data-res="Remíza">Remíza</button>
+            <button class="btn subtle" type="button" data-res="Černý vyhrál">Černý vyhrál</button>
+            <button class="btn subtle" type="button" data-res="">Hrát dál</button>
+          </div>
+        </div>
         <div class="controls">
           <button class="ibtn" id="undo" title="Vrátit tah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg><span>Zpět</span></button>
           <button class="ibtn" id="flip" title="Otočit desku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 4 4 7M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg><span>Otočit</span></button>

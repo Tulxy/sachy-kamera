@@ -336,7 +336,8 @@ function renderBars() {
   for (const [pos, color] of [['Bottom', G.orient], ['Top', opp(G.orient)]]) {
     const me = human || color === G.player;
     const rt = net && OL.game ? OL.game[color === 'w' ? 'white_rating' : 'black_rating'] : null;
-    $('name' + pos).innerHTML = human ? (color === 'w' ? 'Bílý' : 'Černý')
+    $('name' + pos).innerHTML = G.record ? (color === G.player ? 'Ty' : esc(G.record.name))
+      : human ? (color === 'w' ? 'Bílý' : 'Černý')
       : me ? `Ty${rt ? ` <small>${rt}</small>` : ''}` : net ? `${esc(G.oppName || 'Soupeř')} <small>${rt ? rt + ' · ' : ''}online</small>`
       : G.engine === 'bot' ? `${esc(lvl.name)} <small>${lvl.elo} · bot</small>`
       : `${ENGINES[G.engine].title} <small>${lvl.name} · ${lvl.elo}</small>`;
@@ -439,6 +440,10 @@ function setPhase(p) {
   $('optLive2').checked = cfg.live !== false;
   $('undo').hidden = G.engine === 'online';
   $('resign').hidden = !!G.free;
+  $('resign').querySelector('span').textContent = G.record ? 'Konec' : 'Vzdát';
+  $('resign').title = G.record ? 'Zapsat výsledek partie' : 'Vzdát';
+  $('sanRow').hidden = !(G.engine === 'human' && !G.free && (p === 'player' || p === 'execute'));
+  if (p !== 'player' && p !== 'thinking') $('recEnd').hidden = true;
   $('editBtn').hidden = !(G.free && (inGame() || p === 'over'));
   $('drawBtn').hidden = !(G.engine === 'online' && inGame());
   if (G.engine !== 'online' || !inGame()) $('onlineBar').hidden = true;
@@ -459,9 +464,10 @@ function startGame() {
   const c = cfg.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : cfg.color;
   Object.assign(G, {
     chess: new Chess(), player: c, orient: c, engine: cfg.engine, level: cfg.levels[cfg.engine], mode: cfg.mode,
-    pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null, free: false, startFen: null,
+    pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null, free: false, startFen: null, record: null,
     coach: !!cfg.coach && isBotEngine(cfg.engine), helped: !!cfg.coach && isBotEngine(cfg.engine), undid: false, botTalk: -9,
     opening: isBotEngine(cfg.engine) ? OPENINGS.find(o => o.id === cfg.opening) || null : null, openLeft: false,
+    record: cfg.engine === 'human' && cfg.record ? { name: ($('recOpp').value.trim() || 'Anonym').replace(/["\\\[\]]/g, '').slice(0, 40) } : null,
   });
   G.reqId++;
   clearCandidates();
@@ -498,7 +504,7 @@ function startFree(fen = START_FEN, keepOrient = false) {
   Object.assign(G, {
     chess: c, player: c.turn(), orient: keepOrient ? G.orient : 'w', engine: 'human', level: 0, mode: 'screen',
     pending: null, lastMove: null, selected: null, premove: null, arrows: [], saved: null,
-    coach: false, helped: false, undid: false, free: true, startFen: fen === START_FEN ? null : fen,
+    coach: false, helped: false, undid: false, free: true, startFen: fen === START_FEN ? null : fen, record: null,
   });
   G.reqId++;
   clearCandidates();
@@ -606,7 +612,8 @@ function toPlayer() {
   }
   const turn = G.chess.turn();
   clockStart(turn);
-  const who = G.engine === 'human' ? `Na tahu: ${turn === 'w' ? 'bílý' : 'černý'}` : 'Jsi na tahu';
+  const who = G.record ? (turn === G.player ? 'Na tahu: ty' : `Na tahu: ${G.record.name}`)
+    : G.engine === 'human' ? `Na tahu: ${turn === 'w' ? 'bílý' : 'černý'}` : 'Jsi na tahu';
   if (G.mode === 'physical') {
     setStatus(who, vision.ready()
       ? 'Zahraj tah na šachovnici a zmáčkni mezerník.'
@@ -918,13 +925,14 @@ function previewSetup() {
 
 // záložka spouštění: boti / trenér / Stockfish / online / dva hráči jsou nastavení hry, volná deska a pro 3 jen odkazují dál
 const SETUP = { tab: null };
-const setupTab = () => SETUP.tab || (cfg.engine === 'human' || cfg.engine === 'online' ? cfg.engine
+const setupTab = () => SETUP.tab || (cfg.engine === 'human' ? (cfg.record ? 'record' : 'human') : cfg.engine === 'online' ? cfg.engine
   : cfg.engine === 'stockfish' ? 'stockfish' : 'bot');
 const TAB_HINT = {
   bot: 'Boti hrají jako lidé různé síly, od úplného začátečníka po velmistra.',
   stockfish: 'Nejsilnější šachový program, síla se dá nastavit.',
   online: 'Hra s kamarádem přes internet. Oba musíte mít účet.',
   human: 'Dva hráči u jedné desky. Aplikace zapisuje tahy a po hře udělá rozbor.',
+  record: 'Zapiš partii, kterou hraješ jinde, třeba na skutečné šachovnici. Zadáváš tahy obou stran (klikáním nebo zápisem) a partie se uloží do historie i se jménem soupeře. Rating se nemění.',
   free: 'Táhneš za obě strany, bez hodin a bez ukládání. Můžeš si postavit vlastní pozici a zkoušet varianty s analýzou.',
   tri: 'Šachy pro tři hráče na šestiúhelníkové desce: proti botům, u jedné desky i online.',
 };
@@ -932,7 +940,8 @@ function setSetupTab(t) {
   SETUP.tab = t === 'free' || t === 'tri' ? t : null;
   if (t === 'bot') { if (cfg.engine !== 'bot' && cfg.engine !== 'builtin') cfg.engine = 'bot'; }
   else if (t === 'stockfish') cfg.engine = 'stockfish';
-  else if (t === 'online' || t === 'human') cfg.engine = t;
+  else if (t === 'online') cfg.engine = t;
+  else if (t === 'human' || t === 'record') { cfg.engine = 'human'; cfg.record = t === 'record'; }
   updateSetup();
 }
 function updateSetup() {
@@ -941,6 +950,8 @@ function updateSetup() {
   $('tabHint').textContent = TAB_HINT[tab];
   $('gameOpts').hidden = tab === 'free' || tab === 'tri';
   $('freeBox').hidden = tab !== 'free';
+  $('recBox').hidden = tab !== 'record';
+  if (tab === 'record') loadRecFriends();
   $('triBox').hidden = tab !== 'tri';
   $('optLive').closest('label').hidden = tab === 'online';
   document.querySelectorAll('#colorSeg button').forEach(b => b.classList.toggle('on', b.dataset.color === cfg.color));
@@ -969,7 +980,7 @@ function updateSetup() {
   $('onlineBox').hidden = !net || !$('invite').hidden || tab !== 'online';
   $('ratedChk').checked = cfg.rated !== false;
   $('play').textContent = net ? 'Vytvořit pozvánku' : 'Hrát';
-  $('colorLabel').textContent = human ? 'Deska z pohledu' : 'Hraju za';
+  $('colorLabel').textContent = human && tab !== 'record' ? 'Deska z pohledu' : 'Hraju za';
   $('modeHint').textContent = net ? 'Hraješ s kamarádem přes internet: vytvoř pozvánku a pošli mu odkaz, nebo zadej jeho kód. '
     + (cfg.mode === 'physical' ? 'Svoje tahy hraješ na skutečné šachovnici (kamera + mezerník), tahy soupeře ti aplikace ohlásí a ukáže šipkou.'
       : 'Tahy myší na obrazovce.') + ' Oba musíte mít účet.'
@@ -1694,7 +1705,7 @@ function recordGame(title, sub) {
   $('resultSaved').textContent = '';
   const u = account.currentUser(), g = G.chess;
   if (!u || G.free || g.history().length < 2) return;
-  const human = G.engine === 'human';
+  const human = G.engine === 'human', rec = human && G.record;
   const whiteWon = title === 'Bílý vyhrál' || (title === 'Výhra!' && G.player === 'w') || (title === 'Prohra' && G.player === 'b');
   const result = title === 'Remíza' ? '1/2-1/2' : whiteWon ? '1-0' : '0-1';
   const lvl = ENGINES[G.engine].levels[G.level] || ENGINES[G.engine].levels[0];
@@ -1703,10 +1714,11 @@ function recordGame(title, sub) {
   const me = (account.displayName(u) || 'Hráč').replace(/["\\\[\]]/g, '');
   const pg = new Chess();
   for (const m of g.history()) pg.move(m);
-  pg.setHeader('Event', human ? 'Partie dvou hráčů' : net ? 'Online partie' : 'Partie proti počítači');
+  pg.setHeader('Event', rec ? 'Zapsaná partie' : human ? 'Partie dvou hráčů' : net ? 'Online partie' : 'Partie proti počítači');
   pg.setHeader('Date', new Date().toISOString().slice(0, 10).replace(/-/g, '.'));
-  pg.setHeader('White', human ? 'Bílý' : G.player === 'w' ? me : bot);
-  pg.setHeader('Black', human ? 'Černý' : G.player === 'b' ? me : bot);
+  const recW = rec && (G.player === 'w' ? me : rec.name), recB = rec && (G.player === 'b' ? me : rec.name);
+  pg.setHeader('White', rec ? recW : human ? 'Bílý' : G.player === 'w' ? me : bot);
+  pg.setHeader('Black', rec ? recB : human ? 'Černý' : G.player === 'b' ? me : bot);
   pg.setHeader('Result', result);
   const row = {
     opponent: G.engine, level: human || net ? null : G.level, color: human ? null : G.player, result,
@@ -1717,7 +1729,12 @@ function recordGame(title, sub) {
   };
   // jména a rating do historie (u počítače jeho Elo, u mě rating z online profilu)
   const meName = (PL.me?.username || me).slice(0, 40), botElo = parseInt(String(lvl.elo || '').replace(/\D/g, ''), 10) || null;
-  if (human) Object.assign(row, { white_name: 'Bílý', black_name: 'Černý' });
+  if (rec) {
+    const mine = result === '1/2-1/2' ? 'draw' : (result === '1-0') === (G.player === 'w') ? 'win' : 'loss';
+    Object.assign(row, { color: G.player, player_result: mine, opponent_name: rec.name,
+      white_name: (G.player === 'w' ? meName : rec.name).slice(0, 40), black_name: (G.player === 'b' ? meName : rec.name).slice(0, 40),
+      white_rating: G.player === 'w' ? PL.me?.rating ?? null : null, black_rating: G.player === 'b' ? PL.me?.rating ?? null : null });
+  } else if (human) Object.assign(row, { white_name: 'Bílý', black_name: 'Černý' });
   else if (net) Object.assign(row, { white_name: (OL.game?.white_name || '').slice(0, 40), black_name: (OL.game?.black_name || '').slice(0, 40),
     white_rating: OL.game?.white_rating ?? null, black_rating: OL.game?.black_rating ?? null });
   else Object.assign(row, G.player === 'w'
@@ -1853,7 +1870,7 @@ function openGameForReview(c, r) {
   Object.assign(G, {
     chess: c, engine: r.opponent === 'chesscom' ? 'online' : r.opponent, coach: false, level: r.level ?? 0, player: r.color || 'w', orient: r.color || 'w',
     pending: null, selected: null, arrows: [], lastMove: hist[hist.length - 1] || null,
-    saved: Promise.resolve(r.id && r.accuracy_w == null ? r.id : null), oppName: r.opponent_name || '', free: false, startFen: null,
+    saved: Promise.resolve(r.id && r.accuracy_w == null ? r.id : null), oppName: r.opponent_name || '', free: false, startFen: null, record: null,
   });
   G.reqId++;
   CK.enabled = false; CK.running = null; renderClocks();
@@ -2047,7 +2064,7 @@ function startOnline(g) {
   Object.assign(G, {
     chess: c, player: me, orient: me, engine: 'online', level: 0, mode: cfg.mode, coach: false,
     pending: null, lastMove: c.history({ verbose: true }).at(-1) || null, selected: null, arrows: [], saved: null,
-    oppName: (me === 'w' ? g.black_name : g.white_name) || 'Soupeř', free: false, startFen: null,
+    oppName: (me === 'w' ? g.black_name : g.white_name) || 'Soupeř', free: false, startFen: null, record: null,
   });
   G.reqId++;
   clearCandidates();
@@ -2669,7 +2686,7 @@ function homeStart(kind) {
   else if (kind === 'bot' || kind === 'coach') {
     if (!isBotEngine(cfg.engine)) cfg.engine = 'bot';
     cfg.coach = kind === 'coach';
-  } else if (kind === 'human') cfg.engine = 'human';
+  } else if (kind === 'human') { cfg.engine = 'human'; cfg.record = false; }
   else if (kind === 'board') cfg.mode = 'physical';
   SETUP.tab = kind === 'pgn' ? 'free' : null;
   updateSetup();
@@ -3987,12 +4004,47 @@ $('flip').onclick = () => { G.orient = opp(G.orient); buildBoard(); };
 $('resign').onclick = () => {
   if (!inGame()) return;
   if (G.engine === 'online') { if (confirm('Opravdu se vzdát?')) onlineAction('resign'); return; }
+  if (G.record) { $('recEnd').hidden = false; return; }
   if (G.engine === 'human') {
     const t = G.chess.turn();
     endGame(t === 'w' ? 'Černý vyhrál' : 'Bílý vyhrál', `${t === 'w' ? 'Bílý' : 'Černý'} se vzdal`);
   } else endGame('Prohra', 'Partie vzdána');
 };
 $('newBtn').onclick = toSetup;
+$('recEnd').onclick = e => {
+  const b = e.target.closest('[data-res]');
+  if (!b) return;
+  $('recEnd').hidden = true;
+  if (b.dataset.res && inGame()) endGame(b.dataset.res, 'Zapsaný výsledek');
+};
+// zápis tahu textem: česká notace (K D V S J) i anglická (K Q R B N)
+function sanFromText(t) {
+  t = t.trim().replace(/0/g, 'O').replace(/[+#!?]/g, '');
+  const cz = { K: 'K', D: 'Q', V: 'R', S: 'B', J: 'N' };
+  t = t.replace(/^[KDVSJ]/, c => cz[c]).replace(/=?([DVSJ])$/, (m, c) => '=' + cz[c]).replace(/=([qrbn])$/i, (m, c) => '=' + c.toUpperCase());
+  try { return new Chess(G.chess.fen()).move(t); } catch { return null; }
+}
+function sanSubmit() {
+  const v = $('sanIn').value;
+  if (!v.trim() || G.phase !== 'player' || G.engine !== 'human') return;
+  const m = sanFromText(v);
+  if (!m) { $('sanMsg').textContent = `„${v.trim()}“ tady není platný tah.`; $('sanMsg').className = 'small warn-text'; return; }
+  $('sanIn').value = ''; $('sanMsg').textContent = '';
+  playerMove({ from: m.from, to: m.to, promotion: m.promotion });
+}
+$('sanGo').onclick = sanSubmit;
+$('sanIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sanSubmit(); } e.stopPropagation(); };
+// kamarádi do nabídky soupeřů v zápisu partie
+let recFriendsLoaded = false;
+async function loadRecFriends() {
+  const u = account.currentUser();
+  if (recFriendsLoaded || !u) return;
+  recFriendsLoaded = true;
+  try {
+    const fr = await social.friends(u.id);
+    $('recFriends').innerHTML = fr.friends.map(p => `<option value="${esc(p.username || '')}">`).join('');
+  } catch { recFriendsLoaded = false; }
+}
 $('freeLink').onclick = () => startFree();
 $('editBtn').onclick = () => openEditor(true);
 initEditor();
