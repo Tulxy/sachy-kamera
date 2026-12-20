@@ -4363,3 +4363,14 @@ navigator.permissions?.query({ name: 'camera' }).then(p => {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.addEventListener('hashchange', route);
 route();
+
+// ---------------------------------------------------------------- skrytí bočního menu (jen na počítači, pamatuje se)
+function setNavHidden(on) {
+  document.body.classList.toggle('nav-hidden', on);
+  $('navShow').hidden = !on;
+  localStorage.setItem('sachy.navHidden', on ? '1' : '');
+  window.dispatchEvent(new Event('resize'));   // deska si přepočítá velikost
+}
+$('navHide').onclick = () => setNavHidden(true);
+$('navShow').onclick = () => setNavHidden(false);
+setNavHidden(localStorage.getItem('sachy.navHidden') === '1');

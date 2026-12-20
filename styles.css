@@ -1275,3 +1275,18 @@ a, .card-head a { color: var(--accent); }
 .mode-sub .mode-free { margin-left: auto; border: 0; padding: 6px 2px 6px 8px; color: var(--muted); display: inline-flex; align-items: center; gap: 2px; }
 .mode-sub .mode-free svg { width: 15px; height: 15px; }
 .mode-sub .mode-free.on { background: none; color: var(--accent); }
+
+/* --- skrytí bočního menu --- */
+.appnav .nav-hide { margin-top: auto; color: #6e6e6e; font-size: 13.5px; }
+.nav-show { position: fixed; z-index: 41; left: 12px; top: 12px; width: 40px; height: 40px; border-radius: 10px; border: 1px solid #262626;
+  background: #151515; color: #bdbdbd; display: grid; place-items: center; }
+.nav-show:hover { color: #fff; background: #1d1d1d; }
+.nav-show[hidden] { display: none; }
+@media (min-width: 901px) {
+  body.nav-hidden { --nav: 0px; }
+  body.nav-hidden .appnav { display: none; }
+  body.nav-hidden .views { padding-left: 56px; }
+}
+@media (max-width: 900px) {
+  .appnav .nav-hide, .nav-show { display: none !important; }
+}
